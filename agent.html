@@ -2583,8 +2583,20 @@ async function executeFormUpload() {
         newCount = (existingForm.upload_count || 1) + 1;
     }
 
-    // 2. Upload the image to Storage (overwrite existing)
+     // 2a. If this is a replacement, archive the OLD file first
     var fileName = currentFormStream + '_' + currentFormPos.replace(/\s+/g, '') + '.jpg';
+    if (existingForm) {
+      try {
+        await db.storage
+          .from('form-photos')
+          .copy(fileName, 'archive/' + fileName);
+        console.log('Old form archived at archive/' + fileName);
+      } catch (copyErr) {
+        console.warn('Archive copy failed (continuing anyway):', copyErr);
+      }
+    }
+
+    // 2b. Upload the new image (overwrites the current one)
     const { error: uploadError } = await db.storage
       .from('form-photos')
       .upload(fileName, currentFormFile, { upsert: true, contentType: 'image/jpeg' });
