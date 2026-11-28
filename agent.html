@@ -2542,103 +2542,88 @@ async function executeFormUpload() {
   if (!currentFormFile) return;
 
   var btn = document.getElementById('confirmUploadBtn');
-  btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Uploading…';
   btn.disabled = true;
 
-  var streamCode = currentFormStream;
-  var position   = currentFormPos;
-  var fileName   = streamCode + '_' + position.replace(/\s+/g, '') + '.jpg';
+  // ---------- OFFLINE ----------
+  if (!navigator.onLine) {
+    btn.innerHTML = '<i class="fas fa-save"></i> Saving on phone…';
+    await offlineStore.setItem('form_' + currentFormStream + '_' + currentFormPos, {
+      streamCode: currentFormStream,
+      position: currentFormPos,
+      file: currentFormFile,
+      type: 'form'
+    });
+    await saveFormThumb(currentFormStream, currentFormPos, currentFormFile);
+    toast('Form saved on this phone. It will upload when you’re online.', 'success');
+    updateSyncPill();
+    finishFormUpload();
+    return;
+  }
+
+  // ---------- ONLINE ----------
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Uploading…';
 
   try {
-    // 1. Look up the stream's location (ward + constituency + county)
-    //    This is what fills the nulls — we get it from the STREAM, not the agent
-    var streamLoc = { ward_id: null, county_id: null, constituency_id: null };
-    try {
-      const { data: loc } = await db.from('streams')
-        .select('ward_id, wards(county_id, constituency_id)')
-        .eq('code', streamCode)
-        .single();
-      if (loc) {
-        streamLoc.ward_id = loc.ward_id;
-        streamLoc.county_id = loc.wards ? loc.wards.county_id : USER.county_id;
-        streamLoc.constituency_id = loc.wards ? loc.wards.constituency_id : null;
-      }
-    } catch (e) {
-      console.warn('Stream location lookup failed', e);
+    // 1. Check the current upload count in the database
+    const { data: existingForm } = await db.from('form_photos')
+      .select('uploaded_by, upload_count')
+      .eq('stream_code', currentFormStream)
+      .eq('position', currentFormPos)
+      .maybeSingle();
+
+    let newCount = 1;
+
+    if (existingForm) {
+        if (existingForm.upload_count >= 2) {
+            throw new Error('This form has already been replaced once. Only the Admin can reset it.');
+        }
+        if (existingForm.uploaded_by !== USER.name) {
+            throw new Error('Only the agent who submitted the results can replace the form.');
+        }
+        newCount = (existingForm.upload_count || 1) + 1;
     }
 
-    // 2. Check if a form already exists for this stream+position
-    let existingForm = null;
-    try {
-      const { data } = await db.from('form_photos')
-        .select('id, photo_url, upload_count')
-        .eq('stream_code', streamCode)
-        .eq('position', position)
-        .maybeSingle();
-      existingForm = data;
-    } catch (e) { console.warn('Lookup failed', e); }
-
-    // 3. If replacement: best-effort archive of the old file (never blocks)
-    if (existingForm && existingForm.photo_url) {
-      var archivePath = 'archive/' + existingForm.photo_url;
-      try {
-        const { error: copyError } = await db.storage
-          .from('form-photos')
-          .copy(existingForm.photo_url, archivePath);
-        if (copyError) console.warn('Archive copy warning (continuing):', copyError);
-        else console.log('Old form archived at:', archivePath);
-      } catch (copyErr) {
-        console.warn('Archive copy failed (continuing):', copyErr);
-      }
-    }
-
-    // 4. Upload the new file (upsert overwrites the main file)
+    // 2. Upload the image to Storage (overwrite existing)
+    var fileName = currentFormStream + '_' + currentFormPos.replace(/\s+/g, '') + '.jpg';
     const { error: uploadError } = await db.storage
       .from('form-photos')
-      .upload(fileName, currentFormFile, { upsert: true, cacheControl: '3600' });
-    if (uploadError) throw uploadError;
+      .upload(fileName, currentFormFile, { upsert: true, contentType: 'image/jpeg' });
+    if (uploadError) throw new Error(uploadError.message);
 
-    // 5. Insert or update the database record
-    if (existingForm) {
-      // REPLACEMENT — trigger handles history log + time lock + agent lock + limit
-      const { error: dbError } = await db.from('form_photos')
-        .update({
-          photo_url: fileName,
-          uploaded_by: USER.name,
-          uploaded_at: new Date().toISOString()
-        })
-        .eq('id', existingForm.id);
-      if (dbError) throw dbError;
-    } else {
-      // FIRST UPLOAD — location comes from the STREAM, not from USER
-      const { error: dbError } = await db.from('form_photos')
-        .insert({
-          stream_code:     streamCode,
-          position:        position,
-          photo_url:       fileName,
-          uploaded_by:     USER.name,
-          county_id:       streamLoc.county_id,
-          constituency_id: streamLoc.constituency_id,
-          ward_id:         streamLoc.ward_id
-        });
-      if (dbError) throw dbError;
-    }
+    // 3. Get Geography
+    const { data: streamData, error: streamErr } = await db.from('streams')
+      .select('county_id, constituency_id, ward_id')
+      .eq('code', currentFormStream)
+      .single();
+    if (streamErr) throw new Error('Failed to fetch stream geography: ' + streamErr.message);
 
-    // 6. Save thumbnail for offline preview
-    try { await saveFormThumb(streamCode, position, currentFormFile); }
-    catch (e) { console.warn('Thumb skipped', e); }
+    // 4. Upsert the record with the new count
+    const { error: dbError } = await db.from('form_photos').upsert({
+      stream_code: currentFormStream,
+      position: currentFormPos,
+      photo_url: fileName,
+      uploaded_by: USER.name,
+      county_id: streamData?.county_id,
+      constituency_id: streamData?.constituency_id,
+      ward_id: streamData?.ward_id,
+      upload_count: newCount
+    }, { onConflict: 'stream_code,position' });
+    
+    if (dbError) throw new Error(dbError.message);
 
-    // 7. Success — close modal, update FORMS, navigate back
-    toast(isFormReplacement ? 'Form replaced successfully' : 'Form uploaded successfully', 'success');
+    await saveFormThumb(currentFormStream, currentFormPos, currentFormFile);
+    toast('Form uploaded successfully.', 'success');
+    sessionStorage.removeItem('pending_upload');
     finishFormUpload();
 
   } catch (err) {
-    console.error('Upload Error:', err);
-    toast(err.message || 'Upload failed. Please try again.', 'error');
-    btn.innerHTML = '<i class="fas fa-cloud-upload-alt"></i> Upload';
+    console.error(err);
+    toast(err.message, 'error');
     btn.disabled = false;
+    btn.innerHTML = '<i class="fas fa-cloud-upload-alt"></i> Retry upload';
   }
 }
+
 async function viewAgentForm(streamCode, position) {
   var fileName = streamCode + '_' + position.replace(/\s+/g, '') + '.jpg';
   var img = document.getElementById('imageViewerImg');
