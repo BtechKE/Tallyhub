@@ -2546,11 +2546,28 @@ async function executeFormUpload() {
   btn.disabled = true;
 
   var streamCode = currentFormStream;
-  var position = currentFormPos;
-  var fileName = streamCode + '_' + position.replace(/\s+/g, '') + '.jpg';
+  var position   = currentFormPos;
+  var fileName   = streamCode + '_' + position.replace(/\s+/g, '') + '.jpg';
 
   try {
-    // 1. Look for existing form
+    // 1. Look up the stream's location (ward + constituency + county)
+    //    This is what fills the nulls — we get it from the STREAM, not the agent
+    var streamLoc = { ward_id: null, county_id: null, constituency_id: null };
+    try {
+      const { data: loc } = await db.from('streams')
+        .select('ward_id, wards(county_id, constituency_id)')
+        .eq('code', streamCode)
+        .single();
+      if (loc) {
+        streamLoc.ward_id = loc.ward_id;
+        streamLoc.county_id = loc.wards ? loc.wards.county_id : USER.county_id;
+        streamLoc.constituency_id = loc.wards ? loc.wards.constituency_id : null;
+      }
+    } catch (e) {
+      console.warn('Stream location lookup failed', e);
+    }
+
+    // 2. Check if a form already exists for this stream+position
     let existingForm = null;
     try {
       const { data } = await db.from('form_photos')
@@ -2561,30 +2578,29 @@ async function executeFormUpload() {
       existingForm = data;
     } catch (e) { console.warn('Lookup failed', e); }
 
-    // 2. If replacement, best-effort archive old file (does NOT block)
+    // 3. If replacement: best-effort archive of the old file (never blocks)
     if (existingForm && existingForm.photo_url) {
-      var archivePath = 'archive/' + existingForm.photo_url.replace('.jpg', '_' + Date.now() + '.jpg');
+      var archivePath = 'archive/' + existingForm.photo_url;
       try {
         const { error: copyError } = await db.storage
           .from('form-photos')
           .copy(existingForm.photo_url, archivePath);
-        if (copyError) throw copyError;
-        console.log('Old form archived to:', archivePath);
+        if (copyError) console.warn('Archive copy warning (continuing):', copyError);
+        else console.log('Old form archived at:', archivePath);
       } catch (copyErr) {
         console.warn('Archive copy failed (continuing):', copyErr);
-        // Trigger still logs the old URL into history. We just don't have a copy of the old image.
       }
     }
 
-    // 3. Upload new file (overwrites)
+    // 4. Upload the new file (upsert overwrites the main file)
     const { error: uploadError } = await db.storage
       .from('form-photos')
       .upload(fileName, currentFormFile, { upsert: true, cacheControl: '3600' });
     if (uploadError) throw uploadError;
 
-    // 4. Insert or update the DB row
+    // 5. Insert or update the database record
     if (existingForm) {
-      // UPDATE — trigger enforces owner/time/limit, and logs to history
+      // REPLACEMENT — trigger handles history log + time lock + agent lock + limit
       const { error: dbError } = await db.from('form_photos')
         .update({
           photo_url: fileName,
@@ -2592,27 +2608,29 @@ async function executeFormUpload() {
           uploaded_at: new Date().toISOString()
         })
         .eq('id', existingForm.id);
-      if (dbError) throw dbError;   // ← "Time lock", "Agent lock", "Limit reached" surface here
+      if (dbError) throw dbError;
     } else {
-      // INSERT — trigger sets first_uploaded_at, deadline_at, upload_count=1
+      // FIRST UPLOAD — location comes from the STREAM, not from USER
       const { error: dbError } = await db.from('form_photos')
         .insert({
-          stream_code: streamCode,
-          position: position,
-          photo_url: fileName,
-          uploaded_by: USER.name,
-          county_id: USER.county_id,
-          constituency_id: USER.constituency_id,
-          ward_id: USER.ward_id
+          stream_code:     streamCode,
+          position:        position,
+          photo_url:       fileName,
+          uploaded_by:     USER.name,
+          county_id:       streamLoc.county_id,
+          constituency_id: streamLoc.constituency_id,
+          ward_id:         streamLoc.ward_id
         });
       if (dbError) throw dbError;
     }
 
-    // 5. Save thumbnail for offline preview
-    try { await saveFormThumb(streamCode, position, currentFormFile); } catch (e) { console.warn('Thumb skipped', e); }
+    // 6. Save thumbnail for offline preview
+    try { await saveFormThumb(streamCode, position, currentFormFile); }
+    catch (e) { console.warn('Thumb skipped', e); }
 
+    // 7. Success — close modal, update FORMS, navigate back
     toast(isFormReplacement ? 'Form replaced successfully' : 'Form uploaded successfully', 'success');
-    finishFormUpload();   // ← closes modal, updates FORMS, navigates back
+    finishFormUpload();
 
   } catch (err) {
     console.error('Upload Error:', err);
@@ -2621,7 +2639,6 @@ async function executeFormUpload() {
     btn.disabled = false;
   }
 }
-
 async function viewAgentForm(streamCode, position) {
   var fileName = streamCode + '_' + position.replace(/\s+/g, '') + '.jpg';
   var img = document.getElementById('imageViewerImg');
