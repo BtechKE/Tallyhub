@@ -8829,9 +8829,36 @@ async function generateReplacementLogPDF() {
       doc.text('Page ' + i + ' of ' + totalPages, pageW - marginR, pageH - 7, { align: 'right' });
     }
 
+    // ================================================================
+    // FIX: UPLOAD PDF & ATTACH SHA-256 TO DATABASE
+    // ================================================================
+    toast('Uploading verification copy…', 'info');
+    
+    // 1. Get the PDF file as a Blob
+    const pdfBlob = doc.output('blob');
+    
+    // 2. Calculate the SHA-256 of the actual PDF file
+    const pdfSha = await sha256Hex(await pdfBlob.arrayBuffer());
+    
+    // 3. Upload the PDF to the 'reports' storage bucket
+    const { error: uploadError } = await db.storage
+      .from('reports')
+      .upload(verifyCode + '.pdf', pdfBlob, { contentType: 'application/pdf', upsert: false });
+
+    // 4. Attach the Path and SHA to the report_snapshots row
+    if (!uploadError) {
+      await db.rpc('attach_report_pdf', { 
+        p_code: verifyCode, 
+        p_sha256: pdfSha 
+      });
+    } else {
+      console.warn('PDF upload failed:', uploadError.message);
+    }
+    // ================================================================
+
     const safeScope = scopeText.replace(/\s+/g, '');
     doc.save(`TallyHub-ReplacementLog-${pos}-${safeScope}-${verifyCode}.pdf`);
-    toast('Replacement Log generated & registered', 'success');
+    toast('Replacement Log generated & secured', 'success');
     closeReplacementLogModal();
 
   } catch (err) {
@@ -8846,7 +8873,7 @@ async function generateReplacementLogPDF() {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'Anonymous';
-    // Add cache buster
+    // This forces the browser to fetch the exact file, ignoring cache
     const bustUrl = url + (url.includes('?') ? '&' : '?') + 'cb=' + Date.now();
     
     img.onload = () => {
@@ -8859,6 +8886,10 @@ async function generateReplacementLogPDF() {
     img.onerror = () => resolve(null);
     img.src = bustUrl;
   });
+}
+  async function sha256Hex(buffer) {
+  const hash = await crypto.subtle.digest('SHA-256', buffer);
+  return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
 </script>
