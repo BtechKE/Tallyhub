@@ -565,8 +565,8 @@ const db = window.supabase.createClient(supabaseUrl, supabaseKey);
   let currentRole = null;
   let gateTargetTime = null; 
   const ROLE_META = {
-    admin: { label: 'Administrator', icon: 'fa-sliders-h', idLabel: 'Admin ID', idPlaceholder: 'e.g. admin', title: 'Administrator Login', sub: 'Manage the election system' },
-    agent: { label: 'Presiding Agent', icon: 'fa-clipboard-list', idLabel: 'Agent ID', idPlaceholder: 'e.g. AGT001', title: 'Agent Login', sub: 'Submit your stream tallies' },
+    admin: { label: 'Admin', icon: 'fa-sliders-h', idLabel: 'Admin ID', idPlaceholder: 'e.g. admin', title: 'Admin Login', sub: 'Manage the election system' },
+    agent: { label: 'PO/DPO', icon: 'fa-clipboard-list', idLabel: 'Agent ID', idPlaceholder: 'e.g. AGT001', title: 'PO/DPO Login', sub: 'Submit your stream tallies' },
     aspirant: { label: 'Aspirant', icon: 'fa-user-tie', idLabel: 'Login Code', idPlaceholder: 'e.g. JD123', title: 'Aspirant Login', sub: 'View your live results' }
   };
 
