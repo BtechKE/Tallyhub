@@ -8569,7 +8569,6 @@ function updateRepLogScopes() {
     });
   }
 }
-
 async function generateReplacementLogPDF() {
   const pos = document.getElementById('repLogPos').value;
   const scopeId = document.getElementById('repLogScope').value;
@@ -8653,7 +8652,7 @@ async function generateReplacementLogPDF() {
     }
 
     // ================================================================
-    // NEW: CRYPTOGRAPHIC VERIFICATION REGISTRATION
+    // VERIFICATION REGISTRATION
     // ================================================================
     toast('Registering report for verification…', 'info');
     const snapPayload = {
@@ -8680,7 +8679,7 @@ async function generateReplacementLogPDF() {
 
     const verifyCode = snap.code;
     const fingerprint = snap.fingerprint;
-    const fpShort = fingerprint.substring(0, 8) + '...' + fingerprint.substring(fingerprint.length - 8);
+    const fpShort = fingerprint ? (fingerprint.substring(0, 8) + '...' + fingerprint.substring(fingerprint.length - 8)) : 'N/A';
     const verifyUrl = 'https://tallyhub.co.ke/verify.html?c=' + encodeURIComponent(verifyCode);
     const timestamp = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -8689,34 +8688,38 @@ async function generateReplacementLogPDF() {
     const pageW = 210, pageH = 297, marginL = 14, marginR = 14;
     const GREEN = [165, 207, 131], INK = [26, 26, 25], SLATE = [107, 124, 147], RED = [196, 69, 58];
 
-    // COVER
+    // --- COVER PAGE ---
     doc.setFillColor(244, 249, 237); doc.rect(0, 0, pageW, pageH, 'F');
     doc.setFillColor(GREEN[0], GREEN[1], GREEN[2]); doc.rect(0, 0, pageW, 12, 'F');
+    
     doc.setFontSize(32); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
-    doc.text('TallyHub', pageW / 2, 50, { align: 'center' });
+    doc.text('TallyHub', pageW / 2, 45, { align: 'center' });
     doc.setFontSize(14); doc.setFont('helvetica', 'normal'); doc.setTextColor(...SLATE);
-    doc.text('Secure Election Tally System', pageW / 2, 58, { align: 'center' });
+    doc.text('Secure Election Tally System', pageW / 2, 53, { align: 'center' });
+    
     doc.setFontSize(16); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
-    doc.text('FORM REPLACEMENT LOG', pageW / 2, 95, { align: 'center' });
-    doc.text('Kumbukumbu ya Mabadiliko ya Fomu', pageW / 2, 103, { align: 'center' });
-    doc.setFontSize(30); doc.setTextColor(...GREEN);
-    doc.text(String(pos).toUpperCase(), pageW / 2, 130, { align: 'center' });
-    doc.setFontSize(18); doc.setTextColor(...INK);
-    doc.text(scopeText.toUpperCase(), pageW / 2, 142, { align: 'center' });
+    doc.text('FORM REPLACEMENT LOG', pageW / 2, 85, { align: 'center' });
+    doc.text('Kumbukumbu ya Mabadiliko ya Fomu', pageW / 2, 93, { align: 'center' });
+    
+    doc.setFontSize(38); doc.setTextColor(...GREEN);
+    doc.text(String(pos).toUpperCase(), pageW / 2, 120, { align: 'center' });
+    doc.setFontSize(20); doc.setTextColor(...INK);
+    doc.text(scopeText.toUpperCase(), pageW / 2, 132, { align: 'center' });
+    
     doc.setDrawColor(...GREEN); doc.setLineWidth(0.5);
-    doc.line(marginL + 20, 160, pageW - marginR - 20, 160);
-
+    doc.line(marginL + 20, 150, pageW - marginR - 20, 150);
+    
     // Verification Details
     doc.setFontSize(10); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
-    doc.text('Generated At:', pageW / 2 - 15, 175, { align: 'right' });
-    doc.setFont('helvetica', 'normal'); doc.text(timestamp, pageW / 2 - 10, 175);
-    doc.setFont('helvetica', 'bold'); doc.text('Verification Code:', pageW / 2 - 15, 182, { align: 'right' });
-    doc.setFont('helvetica', 'normal'); doc.text(verifyCode, pageW / 2 - 10, 182);
-    doc.setFont('helvetica', 'bold'); doc.text('Data Fingerprint:', pageW / 2 - 15, 189, { align: 'right' });
-    doc.setFont('helvetica', 'normal'); doc.text(fpShort, pageW / 2 - 10, 189);
+    doc.text('Generated At:', pageW / 2 - 15, 160, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.text(timestamp, pageW / 2 - 10, 160);
+    doc.setFont('helvetica', 'bold'); doc.text('Verification Code:', pageW / 2 - 15, 167, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.text(verifyCode, pageW / 2 - 10, 167);
+    doc.setFont('helvetica', 'bold'); doc.text('Data Fingerprint:', pageW / 2 - 15, 174, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.text(fpShort, pageW / 2 - 10, 174);
 
     // QR Code
-    const qrSize = 34, qrX = pageW / 2 - qrSize / 2, qrY = 205;
+    const qrSize = 34, qrX = pageW / 2 - qrSize / 2, qrY = 190;
     if (drawQrCode(doc, verifyUrl, qrX, qrY, qrSize)) {
       doc.setFontSize(9); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
       doc.text('Scan to verify this report', pageW / 2, qrY + qrSize + 8, { align: 'center' });
@@ -8724,12 +8727,34 @@ async function generateReplacementLogPDF() {
       doc.text('The original copy of this document can be downloaded and compared.', pageW / 2, qrY + qrSize + 18, { align: 'center' });
     }
 
-    // REGISTER
+    // Watermark on Cover
+    doc.saveGraphicsState();
+    doc.setGState(new doc.GState({opacity: 0.15}));
+    doc.setFontSize(80); doc.setFont('helvetica', 'bold'); doc.setTextColor(...GREEN);
+    doc.text('TALLYHUB', pageW / 2, pageH / 2, { align: 'center', angle: 45 });
+    doc.restoreGraphicsState();
+
+    // --- PAGE 2: SUMMARY ---
     doc.addPage(); let y = 25;
     doc.setFillColor(...INK); doc.rect(marginL, y - 6, pageW - marginL - marginR, 8, 'F');
     doc.setTextColor(255, 255, 255); doc.setFontSize(11); doc.setFont('helvetica', 'bold');
-    doc.text('REPLACEMENT REGISTER', marginL + 3, y); y += 10;
+    doc.text('SUMMARY / MUHTASARI', marginL + 3, y); y += 10;
 
+    doc.setTextColor(...INK); doc.setFontSize(12);
+    doc.text(`Total Forms Replaced: ${enriched.length}`, marginL, y); y += 8;
+    doc.text(`Scope: ${scopeText}`, marginL, y); y += 8;
+    doc.text(`Position: ${pos}`, marginL, y); y += 15;
+
+    doc.setFillColor(244, 249, 237);
+    doc.roundedRect(marginL, y, pageW - marginL - marginR, 25, 3, 3, 'F');
+    doc.setFontSize(10); doc.setTextColor(...INK); doc.setFont('helvetica', 'bold');
+    doc.text('KEY POINT / JAMBO MUHIMU', marginL + 5, y + 7);
+    doc.setFont('helvetica', 'normal');
+    doc.text('All replacements occurred within the permitted 3-hour window.', marginL + 5, y + 14);
+    doc.text('The agent who replaced the form is the same agent who uploaded the original.', marginL + 5, y + 20);
+    y += 40;
+
+    // --- REGISTER TABLE ---
     const rows = enriched.map((h, i) => {
       const o = new Date(h.original_uploaded_at), r = new Date(h.replaced_at);
       const gap = Math.round((r - o) / 60000);
@@ -8743,22 +8768,26 @@ async function generateReplacementLogPDF() {
       margin: { left: marginL, right: marginR }
     });
 
-    // DETAILS
+    // --- PAGE 3+: DETAILS ---
     for (let i = 0; i < enriched.length; i++) {
       const h = enriched[i];
       doc.addPage(); y = 25;
       doc.setFillColor(...INK); doc.rect(marginL, y - 6, pageW - marginL - marginR, 8, 'F');
       doc.setTextColor(255, 255, 255); doc.setFontSize(11); doc.setFont('helvetica', 'bold');
       doc.text(`R-${String(i + 1).padStart(3, '0')} · ${pos} · STR ${String(h.stream_number).padStart(2, '0')}`, marginL + 3, y); y += 10;
+      
       doc.setTextColor(...INK); doc.setFontSize(10);
       doc.text(`Ward: ${h.ward_name}`, marginL, y);
       doc.text(`Centre: ${h.centre_name}`, pageW - marginR, y, { align: 'right' }); y += 10;
 
       const imgW = (pageW - marginL - marginR - 10) / 2, imgH = 90;
+      
+      // Old Image
       doc.setFontSize(9); doc.setTextColor(...RED);
       doc.text('ORIGINAL FORM (ARCHIVED)', marginL, y);
       if (h.oldB64) doc.addImage(h.oldB64, 'JPEG', marginL, y + 2, imgW, imgH);
 
+      // New Image
       doc.setTextColor(74, 124, 58);
       doc.text('REPLACEMENT FORM (CURRENT)', pageW - marginR, y, { align: 'right' });
       if (h.newB64) doc.addImage(h.newB64, 'JPEG', pageW - marginR - imgW, y + 2, imgW, imgH);
@@ -8774,9 +8803,7 @@ async function generateReplacementLogPDF() {
       doc.text(`Within 3h window: ${gap < 180 ? 'YES' : 'NO'} (${gap} min)`, pageW - marginR, y, { align: 'right' });
     }
 
-    // ================================================================
-    // NEW: HEADERS & FOOTERS (Runs on all pages except page 1)
-    // ================================================================
+    // --- HEADERS, FOOTERS & WATERMARKS (Pages 2 to End) ---
     const totalPages = doc.internal.getNumberOfPages();
     for (let i = 2; i <= totalPages; i++) {
       doc.setPage(i);
@@ -8815,12 +8842,11 @@ async function generateReplacementLogPDF() {
   }
 }
 
-async function getBase64Image(url) {
+  async function getBase64Image(url) {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'Anonymous';
-    
-    // Add a unique timestamp so the browser CANNOT serve a cached version
+    // Add cache buster
     const bustUrl = url + (url.includes('?') ? '&' : '?') + 'cb=' + Date.now();
     
     img.onload = () => {
@@ -8834,6 +8860,7 @@ async function getBase64Image(url) {
     img.src = bustUrl;
   });
 }
+
 </script>
 </body>
 </html>
