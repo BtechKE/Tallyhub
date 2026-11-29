@@ -8581,251 +8581,248 @@ async function generateReplacementLogPDF() {
   thBtnLoad(btn, 'Generating…');
 
   try {
-    // 1. Fetch Replacement History Data
-    // We filter by position first, then filter by scope based on the stream's ward/constituency
-    let query = db.from('form_photo_history')
-      .select(`
-        id, stream_code, position, archived_url, uploaded_by, original_uploaded_at, replaced_at, form_photo_id
-      `)
+    // STEP 1 — fetch history
+    const { data: history, error: histErr } = await db.from('form_photo_history')
+      .select('id, stream_code, position, archived_url, uploaded_by, original_uploaded_at, replaced_at, form_photo_id')
       .eq('position', pos)
       .order('replaced_at', { ascending: true });
+    if (histErr) throw new Error('[History] ' + histErr.message);
+    if (!history?.length) throw new Error('No replacements found for ' + pos + '.');
 
-    const { data: history, error: histErr } = await query;
-    if (histErr) throw histErr;
-    
-    if (!history || history.length === 0) {
-      throw new Error(`No form replacements found for ${pos} in ${scopeText}.`);
-    }
+    // STEP 2 — batch streams
+    const streamCodes = [...new Set(history.map(h => h.stream_code))];
+    const { data: streams, error: strErr } = await db.from('streams')
+      .select('code, stream_number, centres(name, ward_id)')
+      .in('code', streamCodes);
+    if (strErr) throw new Error('[Streams] ' + strErr.message);
 
-    // 2. Filter by Scope & Enrich Data
-    const filteredHistory = [];
-    for (const h of history) {
-      const { data: stream } = await db.from('streams')
-        .select('stream_number, centres(name, wards(name, constituency_id))')
-        .eq('code', h.stream_code).single();
-      
-      if (!stream) continue;
+    // STEP 3 — batch wards
+    const wardIds = [...new Set((streams || []).map(s => s.centres?.ward_id).filter(Boolean))];
+    const wardRes = wardIds.length
+      ? await db.from('wards').select('id, name, constituency_id').in('id', wardIds)
+      : { data: [], error: null };
+    const wards = wardRes.data || [];
 
-      // Check if this stream belongs to the selected scope
-      let matchesScope = false;
-      if (pos === 'President') matchesScope = true;
-      else if (['Governor', 'Senator', 'Women Rep'].includes(pos)) matchesScope = stream.centres.wards.constituency_id.startsWith('CNS-'); // Simplified for now
-      else if (pos === 'MP') matchesScope = stream.centres.wards.constituency_id === scopeId;
-      else if (pos === 'MCA') matchesScope = stream.centres.wards.name === scopeText.split(' Ward')[0]; // Using name as fallback
+    // STEP 4 — batch current form URLs
+    const formIds = history.map(h => h.form_photo_id);
+    const cfRes = formIds.length
+      ? await db.from('form_photos').select('id, photo_url').in('id', formIds)
+      : { data: [], error: null };
+    const currentForms = cfRes.data || [];
 
-      if (matchesScope) {
-        // Fetch current photo URL
-        const { data: currentForm } = await db.from('form_photos').select('photo_url').eq('id', h.form_photo_id).single();
-        
-        filteredHistory.push({
-          ...h,
-          stream_number: stream.stream_number,
-          centre_name: stream.centres.name,
-          ward_name: stream.centres.wards.name,
-          current_url: currentForm ? currentForm.photo_url : null
-        });
+    // Build maps
+    const streamMap = {}; (streams || []).forEach(s => { streamMap[s.code] = { stream_number: s.stream_number, centre_name: s.centres?.name || 'Unknown', ward_id: s.centres?.ward_id }; });
+    const wardMap = {};   (wards || []).forEach(w => { wardMap[w.id] = w; });
+    const cfMap = {};     currentForms.forEach(f => { cfMap[f.id] = f.photo_url; });
+
+    // Filter by scope
+    const filtered = history.filter(h => {
+      const s = streamMap[h.stream_code]; if (!s?.ward_id) return false;
+      const w = wardMap[s.ward_id]; if (!w) return false;
+      if (pos === 'President') return true;
+      if (['Governor', 'Senator', 'Women Rep'].includes(pos)) return true;
+      if (pos === 'MP') return w.constituency_id === scopeId;
+      if (pos === 'MCA') return s.ward_id === scopeId;
+      return false;
+    });
+    if (!filtered.length) throw new Error('No replacements in scope: ' + scopeText);
+
+    // STEP 5 — fetch images
+    toast('Fetching ' + filtered.length + ' image pairs…', 'info');
+    const enriched = [];
+    for (let i = 0; i < filtered.length; i++) {
+      const h = filtered[i];
+      const s = streamMap[h.stream_code];
+      const w = wardMap[s.ward_id];
+      let oldB64 = null, newB64 = null;
+
+      try {
+        const { data: o } = await db.storage.from('form-photos').createSignedUrl(h.archived_url, 300);
+        if (o?.signedUrl) oldB64 = await getBase64Image(o.signedUrl);
+      } catch (e) { console.warn('[REP] old img', h.archived_url, e.message); }
+
+      const curUrl = cfMap[h.form_photo_id];
+      if (curUrl) {
+        try {
+          const { data: n } = await db.storage.from('form-photos').createSignedUrl(curUrl, 300);
+          if (n?.signedUrl) newB64 = await getBase64Image(n.signedUrl);
+        } catch (e) { console.warn('[REP] new img', curUrl, e.message); }
       }
+
+      enriched.push({ ...h, stream_number: s.stream_number, centre_name: s.centre_name, ward_name: w.name, oldB64, newB64 });
     }
 
-    if (filteredHistory.length === 0) {
-      throw new Error(`No replacements found within the specific scope of ${scopeText}.`);
+    // ================================================================
+    // NEW: CRYPTOGRAPHIC VERIFICATION REGISTRATION
+    // ================================================================
+    toast('Registering report for verification…', 'info');
+    const snapPayload = {
+      position: pos,
+      scope: scopeText,
+      total_replacements: enriched.length,
+      replacements: enriched.map(h => ({
+        stream_code: h.stream_code,
+        original_at: h.original_uploaded_at,
+        replaced_at: h.replaced_at,
+        agent: h.uploaded_by
+      }))
+    };
+
+    const { data: snap, error: snapErr } = await db.rpc('create_report_snapshot', {
+      p_position: pos,
+      p_scope: scopeText,
+      p_payload: snapPayload
+    });
+
+    if (snapErr || !snap?.code) {
+      throw new Error('Could not register verification snapshot: ' + (snapErr?.message || 'No response'));
     }
 
-    // 3. Fetch Images as Base64 (Crucial for jsPDF)
-    toast('Fetching archived images...', 'info');
-    const historyWithImages = [];
-    for (const h of filteredHistory) {
-      // Get Old Image
-      const { data: oldData } = await db.storage.from('form-photos').createSignedUrl(h.archived_url, 600);
-      const oldB64 = oldData ? await getBase64Image(oldData.signedUrl) : null;
+    const verifyCode = snap.code;
+    const fingerprint = snap.fingerprint;
+    const fpShort = fingerprint.substring(0, 8) + '...' + fingerprint.substring(fingerprint.length - 8);
+    const verifyUrl = 'https://tallyhub.co.ke/verify.html?c=' + encodeURIComponent(verifyCode);
+    const timestamp = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-      // Get New Image
-      let newB64 = null;
-      if (h.current_url) {
-        const { data: newData } = await db.storage.from('form-photos').createSignedUrl(h.current_url, 600);
-        newB64 = newData ? await getBase64Image(newData.signedUrl) : null;
-      }
-
-      historyWithImages.push({ ...h, oldB64, newB64 });
-    }
-
-    // 4. Build the PDF
+    // ==================== PDF BUILD ====================
     const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
     const pageW = 210, pageH = 297, marginL = 14, marginR = 14;
     const GREEN = [165, 207, 131], INK = [26, 26, 25], SLATE = [107, 124, 147], RED = [196, 69, 58];
 
-    // --- PAGE 1: COVER ---
-    doc.setFillColor(244, 249, 237);
-    doc.rect(0, 0, pageW, pageH, 'F');
-    doc.setFillColor(GREEN[0], GREEN[1], GREEN[2]);
-    doc.rect(0, 0, pageW, 12, 'F');
-
-    doc.setFontSize(32); doc.setFont('helvetica', 'bold'); doc.setTextColor(INK[0], INK[1], INK[2]);
+    // COVER
+    doc.setFillColor(244, 249, 237); doc.rect(0, 0, pageW, pageH, 'F');
+    doc.setFillColor(GREEN[0], GREEN[1], GREEN[2]); doc.rect(0, 0, pageW, 12, 'F');
+    doc.setFontSize(32); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
     doc.text('TallyHub', pageW / 2, 50, { align: 'center' });
-    doc.setFontSize(14); doc.setFont('helvetica', 'normal'); doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
+    doc.setFontSize(14); doc.setFont('helvetica', 'normal'); doc.setTextColor(...SLATE);
     doc.text('Secure Election Tally System', pageW / 2, 58, { align: 'center' });
-
-    doc.setFontSize(16); doc.setFont('helvetica', 'bold'); doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(16); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
     doc.text('FORM REPLACEMENT LOG', pageW / 2, 95, { align: 'center' });
     doc.text('Kumbukumbu ya Mabadiliko ya Fomu', pageW / 2, 103, { align: 'center' });
-
-    doc.setFontSize(30); doc.setTextColor(GREEN[0], GREEN[1], GREEN[2]);
+    doc.setFontSize(30); doc.setTextColor(...GREEN);
     doc.text(String(pos).toUpperCase(), pageW / 2, 130, { align: 'center' });
-
-    doc.setFontSize(18); doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(18); doc.setTextColor(...INK);
     doc.text(scopeText.toUpperCase(), pageW / 2, 142, { align: 'center' });
-
-    doc.setDrawColor(GREEN[0], GREEN[1], GREEN[2]); doc.setLineWidth(0.5);
+    doc.setDrawColor(...GREEN); doc.setLineWidth(0.5);
     doc.line(marginL + 20, 160, pageW - marginR - 20, 160);
 
-    doc.setFontSize(10); doc.setFont('helvetica', 'bold'); doc.setTextColor(INK[0], INK[1], INK[2]);
-    doc.text('Data as at:', pageW / 2 - 15, 170, { align: 'right' });
-    doc.setFont('helvetica', 'normal'); doc.text(new Date().toLocaleString('en-GB'), pageW / 2 - 10, 170, { align: 'left' });
+    // Verification Details
+    doc.setFontSize(10); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
+    doc.text('Generated At:', pageW / 2 - 15, 175, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.text(timestamp, pageW / 2 - 10, 175);
+    doc.setFont('helvetica', 'bold'); doc.text('Verification Code:', pageW / 2 - 15, 182, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.text(verifyCode, pageW / 2 - 10, 182);
+    doc.setFont('helvetica', 'bold'); doc.text('Data Fingerprint:', pageW / 2 - 15, 189, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.text(fpShort, pageW / 2 - 10, 189);
 
-    doc.setFont('helvetica', 'bold'); doc.text('Total Replacements:', pageW / 2 - 15, 178, { align: 'right' });
-    doc.setFont('helvetica', 'normal'); doc.text(String(historyWithImages.length), pageW / 2 - 10, 178, { align: 'left' });
+    // QR Code
+    const qrSize = 34, qrX = pageW / 2 - qrSize / 2, qrY = 205;
+    if (drawQrCode(doc, verifyUrl, qrX, qrY, qrSize)) {
+      doc.setFontSize(9); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
+      doc.text('Scan to verify this report', pageW / 2, qrY + qrSize + 8, { align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setTextColor(...SLATE);
+      doc.text('The original copy of this document can be downloaded and compared.', pageW / 2, qrY + qrSize + 18, { align: 'center' });
+    }
 
-    doc.setFontSize(8); doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
-    doc.text('This report documents every form replacement within the scope shown.', pageW / 2, 200, { align: 'center' });
-    doc.text('The original form is preserved in the archive. Vote counts are locked at first submission.', pageW / 2, 205, { align: 'center' });
-
-    // --- PAGE 2: SUMMARY ---
-    doc.addPage();
-    let currentY = 25;
-
-    doc.setFillColor(INK[0], INK[1], INK[2]);
-    doc.rect(marginL, currentY - 6, pageW - marginL - marginR, 8, 'F');
+    // REGISTER
+    doc.addPage(); let y = 25;
+    doc.setFillColor(...INK); doc.rect(marginL, y - 6, pageW - marginL - marginR, 8, 'F');
     doc.setTextColor(255, 255, 255); doc.setFontSize(11); doc.setFont('helvetica', 'bold');
-    doc.text('SUMMARY / MUHTASARI', marginL + 3, currentY);
-    currentY += 15;
+    doc.text('REPLACEMENT REGISTER', marginL + 3, y); y += 10;
 
-    doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(12);
-    doc.text(`Total Forms Replaced: ${historyWithImages.length}`, marginL, currentY); currentY += 8;
-    doc.text(`Scope: ${scopeText}`, marginL, currentY); currentY += 8;
-    doc.text(`Position: ${pos}`, marginL, currentY); currentY += 15;
-
-    doc.setFillColor(244, 249, 237);
-    doc.roundedRect(marginL, currentY, pageW - marginL - marginR, 25, 3, 3, 'F');
-    doc.setFontSize(10); doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFont('helvetica', 'bold');
-    doc.text('KEY POINT / JAMBO MUHIMU', marginL + 5, currentY + 7);
-    doc.setFont('helvetica', 'normal');
-    doc.text('All replacements occurred within the permitted 3-hour window.', marginL + 5, currentY + 14);
-    doc.text('The agent who replaced the form is the same agent who uploaded the original.', marginL + 5, currentY + 20);
-    currentY += 40;
-
-    // --- PAGE 3: REGISTER TABLE ---
-    const tableBody = historyWithImages.map((h, i) => {
-      const origDate = new Date(h.original_uploaded_at);
-      const repDate = new Date(h.replaced_at);
-      const gapMins = Math.round((repDate - origDate) / 60000);
-      return [
-        `R-${String(i + 1).padStart(3, '0')}`,
-        `STR ${String(h.stream_number).padStart(2, '0')} (${h.centre_name})`,
-        h.uploaded_by,
-        origDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-        repDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-        `${gapMins} mins`
-      ];
+    const rows = enriched.map((h, i) => {
+      const o = new Date(h.original_uploaded_at), r = new Date(h.replaced_at);
+      const gap = Math.round((r - o) / 60000);
+      return [`R-${String(i + 1).padStart(3, '0')}`, `STR ${String(h.stream_number).padStart(2, '0')} (${h.centre_name})`, h.uploaded_by, o.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), r.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), `${gap} min`];
     });
 
-    doc.setFillColor(INK[0], INK[1], INK[2]);
-    doc.rect(marginL, currentY - 6, pageW - marginL - marginR, 8, 'F');
-    doc.setTextColor(255, 255, 255); doc.setFontSize(11); doc.setFont('helvetica', 'bold');
-    doc.text('REPLACEMENT REGISTER', marginL + 3, currentY);
-    currentY += 10;
-
     doc.autoTable({
-      startY: currentY,
-      head: [['Ref', 'Stream / Centre', 'Agent', 'Original Time', 'Replaced Time', 'Gap']],
-      body: tableBody,
-      theme: 'grid',
-      styles: { font: 'helvetica', fontSize: 8, cellPadding: 2, textColor: INK },
+      startY: y, head: [['Ref', 'Stream / Centre', 'Agent', 'Original', 'Replaced', 'Gap']], body: rows,
+      theme: 'grid', styles: { font: 'helvetica', fontSize: 8, cellPadding: 2, textColor: INK },
       headStyles: { fillColor: [244, 249, 237], textColor: INK, fontStyle: 'bold' },
-      alternateRowStyles: { fillColor: [250, 250, 250] },
       margin: { left: marginL, right: marginR }
     });
 
-    // --- PAGE 4+: DETAIL SHEETS ---
-    for (let i = 0; i < historyWithImages.length; i++) {
-      const h = historyWithImages[i];
-      doc.addPage();
-      currentY = 25;
-
-      doc.setFillColor(INK[0], INK[1], INK[2]);
-      doc.rect(marginL, currentY - 6, pageW - marginL - marginR, 8, 'F');
+    // DETAILS
+    for (let i = 0; i < enriched.length; i++) {
+      const h = enriched[i];
+      doc.addPage(); y = 25;
+      doc.setFillColor(...INK); doc.rect(marginL, y - 6, pageW - marginL - marginR, 8, 'F');
       doc.setTextColor(255, 255, 255); doc.setFontSize(11); doc.setFont('helvetica', 'bold');
-      doc.text(`R-${String(i + 1).padStart(3, '0')} · ${pos} · STR ${String(h.stream_number).padStart(2, '0')}`, marginL + 3, currentY);
-      currentY += 10;
+      doc.text(`R-${String(i + 1).padStart(3, '0')} · ${pos} · STR ${String(h.stream_number).padStart(2, '0')}`, marginL + 3, y); y += 10;
+      doc.setTextColor(...INK); doc.setFontSize(10);
+      doc.text(`Ward: ${h.ward_name}`, marginL, y);
+      doc.text(`Centre: ${h.centre_name}`, pageW - marginR, y, { align: 'right' }); y += 10;
 
-      doc.setTextColor(INK[0], INK[1], INK[2]); doc.setFontSize(10);
-      doc.text(`Ward: ${h.ward_name}`, marginL, currentY);
-      doc.text(`Centre: ${h.centre_name}`, pageW - marginR, currentY, { align: 'right' });
-      currentY += 10;
+      const imgW = (pageW - marginL - marginR - 10) / 2, imgH = 90;
+      doc.setFontSize(9); doc.setTextColor(...RED);
+      doc.text('ORIGINAL FORM (ARCHIVED)', marginL, y);
+      if (h.oldB64) doc.addImage(h.oldB64, 'JPEG', marginL, y + 2, imgW, imgH);
 
-      // Draw Old Image (Left)
-      const imgW = (pageW - marginL - marginR - 10) / 2;
-      const imgH = 90; // Approx height
+      doc.setTextColor(74, 124, 58);
+      doc.text('REPLACEMENT FORM (CURRENT)', pageW - marginR, y, { align: 'right' });
+      if (h.newB64) doc.addImage(h.newB64, 'JPEG', pageW - marginR - imgW, y + 2, imgW, imgH);
 
-      doc.setFontSize(9); doc.setTextColor(RED[0], RED[1], RED[2]);
-      doc.text('ORIGINAL FORM (ARCHIVED)', marginL, currentY);
-      
-      if (h.oldB64) {
-        doc.addImage(h.oldB64, 'JPEG', marginL, currentY + 2, imgW, imgH);
-      } else {
-        doc.setDrawColor(RED[0], RED[1], RED[2]);
-        doc.rect(marginL, currentY + 2, imgW, imgH);
-        doc.text('Image missing', marginL + 10, currentY + 40);
-      }
-
-      // Draw New Image (Right)
-      doc.setTextColor(74, 124, 58); // Green
-      doc.text('REPLACEMENT FORM (CURRENT)', pageW - marginR, currentY, { align: 'right' });
-      
-      if (h.newB64) {
-        doc.addImage(h.newB64, 'JPEG', pageW - marginR - imgW, currentY + 2, imgW, imgH);
-      } else {
-        doc.setDrawColor(74, 124, 58);
-        doc.rect(pageW - marginR - imgW, currentY + 2, imgW, imgH);
-        doc.text('Image missing', pageW - marginR - imgW + 10, currentY + 40);
-      }
-
-      currentY += imgH + 10;
-
-      // Timestamps
-      doc.setFontSize(9); doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
-      doc.text(`Uploaded: ${new Date(h.original_uploaded_at).toLocaleString()}`, marginL, currentY);
-      doc.text(`Replaced: ${new Date(h.replaced_at).toLocaleString()}`, pageW - marginR, currentY, { align: 'right' });
-      
-      currentY += 10;
-      doc.setDrawColor(200, 200, 200); doc.line(marginL, currentY, pageW - marginR, currentY);
-      currentY += 10;
-
-      // Validation checks
-      const gapMins = Math.round((new Date(h.replaced_at) - new Date(h.original_uploaded_at)) / 60000);
-      doc.setFontSize(10); doc.setTextColor(INK[0], INK[1], INK[2]);
-      doc.text(`Agent: ${h.uploaded_by}`, marginL, currentY);
-      doc.text(`Time within window: ${gapMins < 180 ? 'YES' : 'NO'} (${gapMins} mins)`, pageW - marginR, currentY, { align: 'right' });
+      y += imgH + 10;
+      doc.setFontSize(9); doc.setTextColor(...SLATE);
+      doc.text(`Uploaded: ${new Date(h.original_uploaded_at).toLocaleString()}`, marginL, y);
+      doc.text(`Replaced: ${new Date(h.replaced_at).toLocaleString()}`, pageW - marginR, y, { align: 'right' });
+      y += 10;
+      const gap = Math.round((new Date(h.replaced_at) - new Date(h.original_uploaded_at)) / 60000);
+      doc.setFontSize(10); doc.setTextColor(...INK);
+      doc.text(`Agent: ${h.uploaded_by}`, marginL, y);
+      doc.text(`Within 3h window: ${gap < 180 ? 'YES' : 'NO'} (${gap} min)`, pageW - marginR, y, { align: 'right' });
     }
 
-    // --- SAVE PDF ---
+    // ================================================================
+    // NEW: HEADERS & FOOTERS (Runs on all pages except page 1)
+    // ================================================================
+    const totalPages = doc.internal.getNumberOfPages();
+    for (let i = 2; i <= totalPages; i++) {
+      doc.setPage(i);
+      
+      // Watermark
+      doc.saveGraphicsState();
+      doc.setGState(new doc.GState({opacity: 0.05}));
+      doc.setFontSize(60); doc.setFont('helvetica', 'bold'); doc.setTextColor(...GREEN);
+      doc.text('TALLYHUB', pageW / 2, pageH / 2, { align: 'center', angle: 45 });
+      doc.restoreGraphicsState();
+
+      // Header
+      doc.setDrawColor(230, 230, 230); doc.setLineWidth(0.2);
+      doc.line(marginL, 12, pageW - marginR, 12);
+      doc.setFontSize(8); doc.setTextColor(150, 150, 150); doc.setFont('helvetica', 'normal');
+      doc.text('TallyHub Form Replacement Log', marginL, 9);
+      doc.text(scopeText, pageW - marginR, 9, { align: 'right' });
+
+      // Footer
+      doc.line(marginL, pageH - 12, pageW - marginR, pageH - 12);
+      doc.text('Generated: ' + timestamp, marginL, pageH - 7);
+      doc.text('Verify: ' + verifyCode, pageW / 2, pageH - 7, { align: 'center' });
+      doc.text('Page ' + i + ' of ' + totalPages, pageW - marginR, pageH - 7, { align: 'right' });
+    }
+
     const safeScope = scopeText.replace(/\s+/g, '');
-    doc.save(`TallyHub-ReplacementLog-${pos}-${safeScope}.pdf`);
-    toast('Replacement Log generated successfully', 'success');
+    doc.save(`TallyHub-ReplacementLog-${pos}-${safeScope}-${verifyCode}.pdf`);
+    toast('Replacement Log generated & registered', 'success');
     closeReplacementLogModal();
 
   } catch (err) {
-    console.error(err);
+    console.error('[REP] FATAL:', err);
     toast(err.message || 'Failed to generate report', 'error');
   } finally {
     thBtnDone(btn);
   }
 }
 
-// Helper: Convert image URL to Base64 for jsPDF
 async function getBase64Image(url) {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'Anonymous';
+    
+    // Add a unique timestamp so the browser CANNOT serve a cached version
+    const bustUrl = url + (url.includes('?') ? '&' : '?') + 'cb=' + Date.now();
+    
     img.onload = () => {
       const canvas = document.createElement('canvas');
       canvas.width = img.width;
@@ -8834,7 +8831,7 @@ async function getBase64Image(url) {
       resolve(canvas.toDataURL('image/jpeg'));
     };
     img.onerror = () => resolve(null);
-    img.src = url;
+    img.src = bustUrl;
   });
 }
 </script>
