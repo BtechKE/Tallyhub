@@ -485,7 +485,7 @@
       <div class="role-card role-aspirant" onclick="selectRole('aspirant')">
         <div class="role-icon"><i class="fas fa-user-tie"></i></div>
         <div class="role-body">
-          <div class="role-title">ASPIRANT</div>
+          <div class="role-title">OFFICIAL</div>
           <div class="role-desc">View live results, compare candidates &amp; drill down</div>
         </div>
         <div class="role-arrow"><i class="fas fa-arrow-right"></i></div>
@@ -567,7 +567,7 @@ const db = window.supabase.createClient(supabaseUrl, supabaseKey);
   const ROLE_META = {
     admin: { label: 'Admin', icon: 'fa-sliders-h', idLabel: 'Admin ID', idPlaceholder: 'e.g. Admin', title: 'Admin Login', sub: 'Manage the election system' },
     agent: { label: 'PO/DPO', icon: 'fa-clipboard-list', idLabel: 'User ID', idPlaceholder: 'e.g. POXXX', title: 'PO/DPO Login', sub: 'Submit your stream tallies' },
-    aspirant: { label: 'Aspirant', icon: 'fa-user-tie', idLabel: 'User ID', idPlaceholder: 'e.g. JD123', title: 'Aspirant Login', sub: 'View your live results' }
+    aspirant: { label: 'Official', icon: 'fa-user-tie', idLabel: 'User ID', idPlaceholder: 'e.g. JD123', title: 'Official Login', sub: 'View your live results' }
   };
 
   document.getElementById('year').textContent = Math.max(2027, new Date().getFullYear());
