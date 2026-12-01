@@ -1170,7 +1170,6 @@ var isPoppingState = false;
 let syncing = false;   // prevents two syncs running at once
 
 const POSITIONS = ['President', 'Governor', 'Senator', 'MP', 'Women Rep', 'MCA'];
-var ACTIVE_POSITIONS = [...POSITIONS]; // Will hold ONLY the contested seats
 const POSITION_ICONS = {
   'President': 'fa-flag', 'Governor': 'fa-landmark', 'Senator': 'fa-scale-balanced',
   'MP': 'fa-location-dot', 'Women Rep': 'fa-person-dress', 'MCA': 'fa-house'
@@ -1185,10 +1184,9 @@ window.FORMS = window.FORMS || {};
 // ---- small helpers ----
 function pad2(n) { return n < 10 ? '0' + n : String(n); }
 function isSubmitted(statuses, pos) { return !!(statuses && statuses[pos] && statuses[pos].status === 'submitted'); }
-  
 function countSubmitted(code) {
   var st = STATUSES[code] || {};
-  return ACTIVE_POSITIONS.filter(p => isSubmitted(st, p)).length;
+  return POSITIONS.filter(p => isSubmitted(st, p)).length;
 }
 function hasForm(code, pos) { return !!(FORMS[code] && FORMS[code][pos]); }
 // Safe JS string argument inside an HTML onclick="" attribute
@@ -1396,11 +1394,6 @@ async function loadStreams(silent) {
     STREAMS = cachedStreams;
     STATUSES = (await offlineStore.getItem('cached_statuses')) || {};
     window.FORMS = (await offlineStore.getItem('cached_forms')) || {};
-    
-    // Restore dynamic positions from cache
-    const cachedActive = await offlineStore.getItem('cached_active_positions');
-    if (cachedActive) ACTIVE_POSITIONS = cachedActive;
-
     await applyPendingQueue();
     renderStreams();
     return true;
@@ -1413,24 +1406,11 @@ async function loadStreams(silent) {
     }
 
     const { data: streamsData, error: streamErr } = await db.from('streams')
-      .select('code, stream_number, centre_id, ward_id, constituency_id, centres(name)')
+      .select('code, stream_number, centre_id, ward_id, centres(name)')
       .in('code', USER.assigned_streams || []);
     if (streamErr) throw streamErr;
 
-    // FETCH ACTIVE POSITIONS
-    if (streamsData && streamsData.length > 0) {
-      const targetConstId = streamsData[0].constituency_id; 
-      const { data: activeCands } = await db.from('candidates')
-        .select('position')
-        .eq('constituency_id', targetConstId);
-
-      if (activeCands && activeCands.length > 0) {
-        const uniquePositions = [...new Set(activeCands.map(c => c.position))];
-        ACTIVE_POSITIONS = POSITIONS.filter(p => uniquePositions.includes(p));
-        await offlineStore.setItem('cached_active_positions', ACTIVE_POSITIONS);
-      }
-    }
-
+    // CHANGED: also download the vote numbers so results can be viewed offline
     const existingResults = await fetchAll(() => db.from('results')
       .select('stream_code, position, candidate_code, votes, submitted_by, created_at, total_votes_cast, rejected_votes')
       .in('stream_code', USER.assigned_streams || [])
@@ -1455,7 +1435,7 @@ async function loadStreams(silent) {
     STATUSES = {};
     STREAMS.forEach(st => {
       STATUSES[st.code] = {};
-      ACTIVE_POSITIONS.forEach(pos => {
+      POSITIONS.forEach(pos => {
         const done = existingResults && existingResults.find(r => r.stream_code === st.code && r.position === pos);
         STATUSES[st.code][pos] = done ? { status: 'submitted' } : { status: 'pending' };
       });
@@ -1467,6 +1447,7 @@ async function loadStreams(silent) {
       FORMS[f.stream_code][f.position] = true;
     });
 
+    // NEW: save every submitted result on the phone so it can be viewed offline
     const resultsByKey = {};
     existingResults.forEach(r => {
       const k = r.stream_code + '_' + r.position;
@@ -1634,17 +1615,18 @@ function renderStreams() {
     return;
   }
 
-  var completeCount = STREAMS.filter(st => countSubmitted(st.code) === ACTIVE_POSITIONS.length).length;
+  var completeCount = STREAMS.filter(st => countSubmitted(st.code) === POSITIONS.length).length;
   countEl.textContent = completeCount + ' of ' + STREAMS.length + ' complete';
 
   el.innerHTML = STREAMS.map(st => {
     var submitted = countSubmitted(st.code);
-    var total = ACTIVE_POSITIONS.length;
+    var total = POSITIONS.length;
     var complete = submitted === total;
     var num = pad2(st.streamNumber);
     var stStatus = STATUSES[st.code] || {};
 
-    var chips = ACTIVE_POSITIONS.map(p => {
+    // One chip per position: done (green), saved on phone (amber), not yet (dashed)
+    var chips = POSITIONS.map(p => {
       var s = stStatus[p];
       var cls = 'todo', label = p + ': not submitted';
       if (s && s.status === 'submitted') {
@@ -1658,6 +1640,7 @@ function renderStreams() {
       ? '<span class="row-done"><i class="fas fa-check"></i> Done</span>'
       : '<span class="row-count">' + submitted + '<small>/' + total + '</small></span>';
 
+    // Centre name only when the agent covers more than one centre
     var centreLine = multiCentre ? '<div class="c-centre">' + esc(st.centreName) + '</div>' : '';
 
     return '<button type="button" class="stream-row c-row' + (complete ? ' is-complete' : '') + '"' +
@@ -1673,10 +1656,12 @@ function renderStreams() {
 
   renderContinueCard();
 }
+
 function renderContinueCard() {
   var card = document.getElementById('continueCard');
-  var target = STREAMS.find(st => { var n = countSubmitted(st.code); return n > 0 && n < ACTIVE_POSITIONS.length; })
-            || STREAMS.find(st => countSubmitted(st.code) < ACTIVE_POSITIONS.length);
+  // Prefer a stream already under way, then the first not finished
+  var target = STREAMS.find(st => { var n = countSubmitted(st.code); return n > 0 && n < POSITIONS.length; })
+            || STREAMS.find(st => countSubmitted(st.code) < POSITIONS.length);
 
   if (!target) {
     card.innerHTML = '<div class="all-done"><span class="tick"><i class="fas fa-check"></i></span>' +
@@ -1686,11 +1671,11 @@ function renderContinueCard() {
 
   var statuses = STATUSES[target.code] || {};
   var done = countSubmitted(target.code);
-  var nextPos = ACTIVE_POSITIONS.find(p => !isSubmitted(statuses, p));
-  var states = ACTIVE_POSITIONS.map(p => isSubmitted(statuses, p) ? 'done' : (p === nextPos ? 'next' : 'todo'));
+  var nextPos = POSITIONS.find(p => !isSubmitted(statuses, p));
+  var states = POSITIONS.map(p => isSubmitted(statuses, p) ? 'done' : (p === nextPos ? 'next' : 'todo'));
   var num = pad2(target.streamNumber);
 
-  var labels = ACTIVE_POSITIONS.map((p, i) => '<span class="' + states[i] + '">' + POSITION_SHORT[p] + '</span>').join('');
+  var labels = POSITIONS.map((p, i) => '<span class="' + states[i] + '">' + POSITION_SHORT[p] + '</span>').join('');
 
   var cta = SUBMISSION_OPEN
     ? '<button type="button" class="cta-green" onclick="goToEntry(' + jsArg(target.code) + ',' + jsArg(nextPos) + ')"><span>Enter ' + esc(nextPos) + ' results</span><span class="cta-arrow"><i class="fas fa-arrow-right"></i></span></button>'
@@ -1720,24 +1705,24 @@ function goToPositions(streamCode) {
 
   var statuses = STATUSES[code] || {};
   var done = countSubmitted(code);
-  var formsMissing = ACTIVE_POSITIONS.filter(p => isSubmitted(statuses, p) && !hasForm(code, p)).length;
-  var nextPos = SUBMISSION_OPEN ? ACTIVE_POSITIONS.find(p => !isSubmitted(statuses, p)) : null;
+  var formsMissing = POSITIONS.filter(p => isSubmitted(statuses, p) && !hasForm(code, p)).length;
+  var nextPos = SUBMISSION_OPEN ? POSITIONS.find(p => !isSubmitted(statuses, p)) : null;
 
-  document.getElementById('posCount').textContent = done + ' of ' + ACTIVE_POSITIONS.length;
+  document.getElementById('posCount').textContent = done + ' of ' + POSITIONS.length;
   var tag = document.getElementById('posFormTag');
   if (formsMissing) {
     tag.textContent = formsMissing + (formsMissing === 1 ? ' form missing' : ' forms missing');
     tag.style.display = '';
-  } else if (done === ACTIVE_POSITIONS.length) {
+  } else if (done === POSITIONS.length) {
     tag.textContent = 'Complete';
     tag.style.display = '';
   } else {
     tag.style.display = 'none';
   }
-  document.getElementById('posSegBar').innerHTML = ACTIVE_POSITIONS.map(p =>
+  document.getElementById('posSegBar').innerHTML = POSITIONS.map(p =>
     '<span class="' + (isSubmitted(statuses, p) ? 'done' : (p === nextPos ? 'next' : '')) + '"></span>').join('');
 
-  document.getElementById('positionList').innerHTML = ACTIVE_POSITIONS.map(pos => {
+  document.getElementById('positionList').innerHTML = POSITIONS.map(pos => {
     var hit = statuses[pos] || { status: 'pending' };
     var submitted = hit.status === 'submitted';
     var icon = '<span class="pos-icon"><i class="fas ' + (POSITION_ICONS[pos] || 'fa-user') + '"></i></span>';
@@ -1781,6 +1766,7 @@ function goToPositions(streamCode) {
 
   showScreen('screenPositions');
 }
+
 // ================================================================
 //  ENTRY FORM
 // ================================================================
