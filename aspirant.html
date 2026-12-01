@@ -1114,7 +1114,7 @@ var lastRefreshAt = null;
 
 const POSITIONS = ['President', 'Governor', 'Senator', 'MP', 'Women Rep', 'MCA'];
 var POSITION_SHORT = { 'President': 'P', 'Governor': 'G', 'Senator': 'S', 'MP': 'M', 'Women Rep': 'W', 'MCA': 'C' };
-
+var ACTIVE_POSITIONS = [...POSITIONS];
 // ================================================================
 //  INIT & AUTO REFRESH
 // ================================================================
@@ -1297,6 +1297,35 @@ function manualRefresh() {
 async function loadOverview(silent) {
   if (!silent) setPulse('loading');
   try {
+    // ================================================================
+    // NEW: DETECT ACTIVE POSITIONS (Hide Direct Tickets)
+    // ================================================================
+    if (SCOPE_MODE === 'national') {
+        ACTIVE_POSITIONS = [...POSITIONS];
+    } else {
+        let posQuery = db.from('candidates').select('position');
+        if (SCOPE_MODE === 'ward') posQuery = posQuery.eq('ward_id', USER.ward);
+        else if (SCOPE_MODE === 'constituency') posQuery = posQuery.eq('constituency_id', USER.constituency);
+        else if (SCOPE_MODE === 'county') posQuery = posQuery.eq('county_id', USER.county);
+        
+        const { data: activePosData } = await posQuery;
+        
+        if (activePosData && activePosData.length > 0) {
+            const uniquePositions = [...new Set(activePosData.map(p => p.position))];
+            if (USER.position && !uniquePositions.includes(USER.position)) {
+                uniquePositions.push(USER.position);
+            }
+            ACTIVE_POSITIONS = POSITIONS.filter(p => uniquePositions.includes(p));
+        } else {
+            ACTIVE_POSITIONS = USER.position ? [USER.position] : [...POSITIONS];
+        }
+    }
+
+    if (!ACTIVE_POSITIONS.includes(VIEW_POS)) {
+        VIEW_POS = ACTIVE_POSITIONS[0] || 'President';
+    }
+    // ================================================================
+
     // --- 1. FETCH GEOGRAPHY TREE ---
     let constQuery = db.from('constituencies').select('*').order('id');
     if (SCOPE_MODE === 'constituency') constQuery = constQuery.eq('id', USER.constituency);
@@ -1335,7 +1364,7 @@ async function loadOverview(silent) {
     }
 
     // --- 2. FETCH CANDIDATES ---
-   const cands = await fetchAll(() => db.from('candidates').select('*').eq('position', VIEW_POS).order('code'));
+    const cands = await fetchAll(() => db.from('candidates').select('*').eq('position', VIEW_POS).order('code'));
 
     const candMap = {};
     (cands || []).forEach(c => { c.photo_url = normalizeImageUrl(c.photo_url); candMap[c.code] = c; });
@@ -1352,39 +1381,40 @@ async function loadOverview(silent) {
     if (wardIds.length) wardVotes = await fetchIn('ward_votes', '*', 'ward_id', wardIds, 'ward_id');
     if (centreIds.length) centreVotes = await fetchIn('centre_votes', '*', 'centre_id', centreIds, 'centre_id');
     if (streamCodes.length) streamVotes = await fetchIn('stream_votes', '*', 'stream_code', streamCodes, 'stream_code');
-    // Fetch overall board for the current scope
-         const rawLeaderboard = await fetchAll(() => {
+
+    const rawLeaderboard = await fetchAll(() => {
       let countyFilter = null;
       if (SCOPE_MODE === 'county' && USER.county) countyFilter = USER.county;
       else if (SCOPE_MODE === 'national' && DRILL_COUNTY_ID) countyFilter = DRILL_COUNTY_ID;
       return db.rpc('get_county_leaderboard', { p_position: VIEW_POS, p_county_id: countyFilter })
                .order('county_id').order('candidate_code');
     });
+
     // --- 4. BUILD THE MAPS ---
     const votesByConst = {}, votesByWard = {}, votesByCentre = {}, votesByStream = {}, votesByCounty = {};
-        constVotes.forEach(r => { 
-        if (!candMap[r.candidate_code]) return; // Filter out other positions
-        if(!votesByConst[r.constituency_id]) votesByConst[r.constituency_id]={}; 
-        votesByConst[r.constituency_id][r.candidate_code] = Number(r.total_votes); 
+    constVotes.forEach(r => {
+        if (!candMap[r.candidate_code]) return;
+        if(!votesByConst[r.constituency_id]) votesByConst[r.constituency_id]={};
+        votesByConst[r.constituency_id][r.candidate_code] = Number(r.total_votes);
     });
-    wardVotes.forEach(r => { 
-        if (!candMap[r.candidate_code]) return; // Filter out other positions
-        if(!votesByWard[r.ward_id]) votesByWard[r.ward_id]={}; 
-        votesByWard[r.ward_id][r.candidate_code] = Number(r.total_votes); 
+    wardVotes.forEach(r => {
+        if (!candMap[r.candidate_code]) return;
+        if(!votesByWard[r.ward_id]) votesByWard[r.ward_id]={};
+        votesByWard[r.ward_id][r.candidate_code] = Number(r.total_votes);
     });
-    centreVotes.forEach(r => { 
-        if (!candMap[r.candidate_code]) return; // Filter out other positions
-        if(!votesByCentre[r.centre_id]) votesByCentre[r.centre_id]={}; 
-        votesByCentre[r.centre_id][r.candidate_code] = Number(r.total_votes); 
+    centreVotes.forEach(r => {
+        if (!candMap[r.candidate_code]) return;
+        if(!votesByCentre[r.centre_id]) votesByCentre[r.centre_id]={};
+        votesByCentre[r.centre_id][r.candidate_code] = Number(r.total_votes);
     });
-    streamVotes.forEach(r => { 
-        if (!candMap[r.candidate_code]) return; // Filter out other positions
-        if(!votesByStream[r.stream_code]) votesByStream[r.stream_code]={}; 
-        votesByStream[r.stream_code][r.candidate_code] = Number(r.total_votes); 
+    streamVotes.forEach(r => {
+        if (!candMap[r.candidate_code]) return;
+        if(!votesByStream[r.stream_code]) votesByStream[r.stream_code]={};
+        votesByStream[r.stream_code][r.candidate_code] = Number(r.total_votes);
     });
     if (SCOPE_MODE === 'national' && !DRILL_COUNTY_ID) {
-                const countyData = await fetchAll(() => db.rpc('get_county_leaderboard', { p_position: VIEW_POS, p_county_id: null })
-                                                  .order('county_id').order('candidate_code'));
+        const countyData = await fetchAll(() => db.rpc('get_county_leaderboard', { p_position: VIEW_POS, p_county_id: null })
+                                          .order('county_id').order('candidate_code'));
         countyData.forEach(r => { if(!votesByCounty[r.county_id]) votesByCounty[r.county_id]={}; votesByCounty[r.county_id][r.candidate_code] = Number(r.total_votes); });
     }
 
@@ -1419,31 +1449,32 @@ async function loadOverview(silent) {
 
     // --- 6. SAVE STATE ---
     OVERVIEW = {
-      viewingPosition: VIEW_POS, 
-      leaderboard: leaderboard, 
+      viewingPosition: VIEW_POS,
+      leaderboard: leaderboard,
       globalTotal, ownRow, ownRank,
-      leader: leaderboard[0], runner: leaderboard[1], 
+      leader: leaderboard[0], runner: leaderboard[1],
       margin: leaderboard[0] && leaderboard[1] ? (leaderboard[0].votes - leaderboard[1].votes) : 0,
-      counties: countiesData, 
-      consts: consts || [], 
-      wards: wardsData || [], 
-      centres: centresData || [], 
+      counties: countiesData,
+      consts: consts || [],
+      wards: wardsData || [],
+      centres: centresData || [],
       streams: streamsData || [],
-      votesByCounty, votesByConst, votesByWard, votesByCentre, votesByStream, 
+      votesByCounty, votesByConst, votesByWard, votesByCentre, votesByStream,
       candMap: candMap
     };
 
-    renderTabs(); 
-    renderHero(); 
-    renderDrillGrid(); 
+    renderTabs();
+    renderHero();
+    renderDrillGrid();
     renderBoard();
     setPulse('live');
-  } catch (err) { 
-    console.error(err); 
-    setPulse('stale'); 
-    if (!silent) toast('Connection error.', 'error'); 
+  } catch (err) {
+    console.error(err);
+    setPulse('stale');
+    if (!silent) toast('Connection error.', 'error');
   }
 }
+
 
 // ================================================================
 //  LIVE TRACKER — progress counted on the server
@@ -1508,14 +1539,14 @@ async function fetchTrackerLevel(silent) {
       TRACKER_ROWS = [];
       TRACKER_STREAMS = (res.data || []).map(function (r) {
         var done = (r.positions_done || []).length;
-        return {
+          return {
           code: r.stream_code,
           label: 'STR ' + String(r.stream_number).padStart(2, '0'),
           positionsDone: r.positions_done || [],
           forms: r.forms || {},
           done: done,
-          total: POSITIONS.length,
-          isComplete: done >= POSITIONS.length,
+          total: ACTIVE_POSITIONS.length,
+          isComplete: done >= ACTIVE_POSITIONS.length,
           lastAt: r.last_at,
           lastBy: r.last_by
         };
@@ -1656,7 +1687,7 @@ function renderTrackerStreamCard(s) {
   else if (s.done > 0) chip = { cls: 'partial', label: '<i class="fas fa-circle-half-stroke"></i> ' + s.done + '/' + s.total };
   else chip = { cls: 'pending', label: '<i class="fas fa-circle"></i> Pending' };
 
-  var pipsHtml = POSITIONS.map(function (pos) {
+   var pipsHtml = ACTIVE_POSITIONS.map(function (pos) {
     var hit = s.positionsDone.indexOf(pos) !== -1;
     var short = POSITION_SHORT[pos] || pos.charAt(0);
     var tip = hit ? pos + ' · tap to view results' : pos + ' · not submitted yet';
@@ -1912,7 +1943,12 @@ function renderTabs() {
   var el = document.getElementById('posTabs'); if (!OVERVIEW) return;
   var ownPos = (!USER.isSpectator && USER.position) ? USER.position : '';
 
-  el.innerHTML = POSITIONS.map(function (p) {
+  // --- PATCH: Only render contested seats ---
+  var tabsToRender = POSITIONS.filter(p => ACTIVE_POSITIONS.includes(p));
+  if (tabsToRender.length <= 1) { el.style.display = 'none'; return; }
+  el.style.display = 'flex';
+
+  el.innerHTML = tabsToRender.map(function (p) {
     var cls = 'postab' + (p === VIEW_POS ? ' active' : '') + (p === ownPos ? ' mine' : '');
     var active = isTabRaceActive(p);
     var pillText = '';
