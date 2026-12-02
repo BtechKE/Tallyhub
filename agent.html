@@ -1159,6 +1159,7 @@ function getDeviceId() {
 var USER = null;
 var STREAMS = [];
 var STATUSES = {};
+var LOCKED_POSITIONS = []; 
 var SUBMISSION_OPEN = true;
 var currentStream = null;
 var currentPosition = null;
@@ -1186,7 +1187,9 @@ function pad2(n) { return n < 10 ? '0' + n : String(n); }
 function isSubmitted(statuses, pos) { return !!(statuses && statuses[pos] && statuses[pos].status === 'submitted'); }
 function countSubmitted(code) {
   var st = STATUSES[code] || {};
-  return POSITIONS.filter(p => isSubmitted(st, p)).length;
+  // Only count positions that are NOT locked
+  var activePositions = POSITIONS.filter(p => !LOCKED_POSITIONS.includes(p));
+  return activePositions.filter(p => isSubmitted(st, p)).length;
 }
 function hasForm(code, pos) { return !!(FORMS[code] && FORMS[code][pos]); }
 // Safe JS string argument inside an HTML onclick="" attribute
@@ -1394,6 +1397,7 @@ async function loadStreams(silent) {
     STREAMS = cachedStreams;
     STATUSES = (await offlineStore.getItem('cached_statuses')) || {};
     window.FORMS = (await offlineStore.getItem('cached_forms')) || {};
+    LOCKED_POSITIONS = (await offlineStore.getItem('cached_locks')) || [];
     await applyPendingQueue();
     renderStreams();
     return true;
@@ -1409,7 +1413,22 @@ async function loadStreams(silent) {
       .select('code, stream_number, centre_id, ward_id, centres(name)')
       .in('code', USER.assigned_streams || []);
     if (streamErr) throw streamErr;
+    if (streamsData && streamsData.length > 0) {
+        const targetConstId = streamsData[0].constituency_id;
+        const targetWardId = streamsData[0].ward_id;
+        
+        const { data: locksData } = await db.from('position_locks')
+            .select('position')
+            .eq('is_locked', true)
+            .in('scope_id', [targetConstId, targetWardId]); // Checks both Ward and Constituency locks
 
+        if (locksData && locksData.length > 0) {
+            LOCKED_POSITIONS = locksData.map(l => l.position);
+        } else {
+            LOCKED_POSITIONS = [];
+        }
+        await offlineStore.setItem('cached_locks', LOCKED_POSITIONS);
+    }
     // CHANGED: also download the vote numbers so results can be viewed offline
     const existingResults = await fetchAll(() => db.from('results')
       .select('stream_code, position, candidate_code, votes, submitted_by, created_at, total_votes_cast, rejected_votes')
@@ -1591,9 +1610,6 @@ function gaugeSVG(states, done) {
     '<text x="100" y="106" text-anchor="middle" class="g-lbl">positions submitted</text></svg>';
 }
 
-// ================================================================
-//  RENDERERS & NAVIGATION
-// ================================================================
 function renderStreams() {
   var el = document.getElementById('streamList');
   var pickerSub = document.getElementById('pickerSub');
@@ -1615,18 +1631,23 @@ function renderStreams() {
     return;
   }
 
-  var completeCount = STREAMS.filter(st => countSubmitted(st.code) === POSITIONS.length).length;
+  // Calculate active positions globally for this agent
+  var activeSeats = POSITIONS.filter(p => !LOCKED_POSITIONS.includes(p));
+  var activeSeatsCount = activeSeats.length;
+  
+  var completeCount = STREAMS.filter(st => countSubmitted(st.code) === activeSeatsCount).length;
   countEl.textContent = completeCount + ' of ' + STREAMS.length + ' complete';
 
   el.innerHTML = STREAMS.map(st => {
     var submitted = countSubmitted(st.code);
-    var total = POSITIONS.length;
+    // Use the active seats count, NOT POSITIONS.length
+    var total = activeSeatsCount; 
     var complete = submitted === total;
     var num = pad2(st.streamNumber);
     var stStatus = STATUSES[st.code] || {};
 
-    // One chip per position: done (green), saved on phone (amber), not yet (dashed)
-    var chips = POSITIONS.map(p => {
+    // Map over ACTIVE seats only. The locked seats don't get a chip.
+    var chips = activeSeats.map(p => {
       var s = stStatus[p];
       var cls = 'todo', label = p + ': not submitted';
       if (s && s.status === 'submitted') {
@@ -1705,10 +1726,11 @@ function goToPositions(streamCode) {
 
   var statuses = STATUSES[code] || {};
   var done = countSubmitted(code);
-  var formsMissing = POSITIONS.filter(p => isSubmitted(statuses, p) && !hasForm(code, p)).length;
-  var nextPos = SUBMISSION_OPEN ? POSITIONS.find(p => !isSubmitted(statuses, p)) : null;
+  var activePositions = POSITIONS.filter(p => !LOCKED_POSITIONS.includes(p));
+  var formsMissing = activePositions.filter(p => isSubmitted(statuses, p) && !hasForm(code, p)).length;
+  var nextPos = SUBMISSION_OPEN ? activePositions.find(p => !isSubmitted(statuses, p)) : null;
 
-  document.getElementById('posCount').textContent = done + ' of ' + POSITIONS.length;
+  document.getElementById('posCount').textContent = done + ' of ' + activePositions.length;
   var tag = document.getElementById('posFormTag');
   if (formsMissing) {
     tag.textContent = formsMissing + (formsMissing === 1 ? ' form missing' : ' forms missing');
@@ -1728,7 +1750,12 @@ function goToPositions(streamCode) {
     var icon = '<span class="pos-icon"><i class="fas ' + (POSITION_ICONS[pos] || 'fa-user') + '"></i></span>';
     var name = '<span class="pos-name">' + esc(pos) + '</span>';
     var c = jsArg(code), p = jsArg(pos);
-
+    if (LOCKED_POSITIONS.includes(pos)) {
+      return '<div class="pos-row is-locked" style="background:var(--danger-soft); border-color:var(--danger); opacity:1;">' +
+        '<button type="button" class="pos-main" onclick="toast(\'Position Locked: This seat is unopposed.\', \'error\')">' + icon +
+        '<span class="pos-info">' + name + '<span class="pos-meta" style="color:var(--danger); font-weight:700;">Position Locked (Unopposed)</span></span>' +
+        '<span class="pos-end" style="color:var(--danger); font-size:16px;"><i class="fas fa-lock"></i></span></button></div>';
+    }
     if (submitted) {
       var formOk = hasForm(code, pos);
       var meta = hit.pending ? 'Saved on phone · waiting to sync' : (formOk ? 'Submitted · form attached' : 'Submitted · form missing');
