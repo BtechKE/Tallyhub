@@ -2640,6 +2640,37 @@ body::after {
         </div>
       </div>
     </div>
+      <!-- POSITION LOCKS MANAGER -->
+    <div class="section-card" style="margin-top:16px; border: 1.5px solid var(--border-strong);">
+      <div class="section-head">
+        <div>
+          <div class="section-title"><i class="fas fa-lock"></i> Position Locks (Direct Tickets)</div>
+          <div class="section-desc">Lock uncontested seats to block agent submissions and adjust transmission math.</div>
+        </div>
+      </div>
+      
+      <div class="form-row" style="margin-bottom: 20px;">
+        <div class="form-group">
+          <label>Select Scope Level</label>
+          <select id="lockScopeLevel" onchange="updateLockScopeDropdown()" style="padding:10px; border-radius:10px; border:1.5px solid var(--border-strong); font-weight: 600;">
+            <option value="">— Select Level —</option>
+            <option value="county">County Level</option>
+            <option value="constituency">Constituency Level</option>
+            <option value="ward">Ward Level</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Select Specific Area</label>
+          <select id="lockScopeId" onchange="loadLockUI()" style="padding:10px; border-radius:10px; border:1.5px solid var(--border-strong); font-weight: 600;">
+            <option value="">— Select Level First —</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="lockToggles" style="display:flex; flex-direction:column; gap:10px; padding: 16px; background: var(--bg); border-radius: 12px; border: 1px dashed var(--border-strong);">
+        <div class="empty" style="padding: 10px;"><i class="fas fa-arrow-up"></i> Select a level and area above to manage locks.</div>
+      </div>
+    </div>
 </div><!-- /page -->
 
  <!-- ============================================================
@@ -8891,7 +8922,120 @@ async function generateReplacementLogPDF() {
   const hash = await crypto.subtle.digest('SHA-256', buffer);
   return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
+// ================================================================
+// POSITION LOCK MANAGER (Admin UI)
+// ================================================================
 
+function updateLockScopeDropdown() {
+  const level = document.getElementById('lockScopeLevel').value;
+  const scopeSel = document.getElementById('lockScopeId');
+  
+  if (!level) {
+    scopeSel.innerHTML = '<option value="">— Select Level First —</option>';
+    document.getElementById('lockToggles').innerHTML = '<div class="empty" style="padding: 10px;">Select a level and area above.</div>';
+    return;
+  }
+
+  scopeSel.innerHTML = '<option value="">— Select Area —</option>';
+  let dataToUse = [];
+
+  if (level === 'county') {
+    dataToUse = COUNTIES; // Assuming COUNTIES is loaded globally in admin.html
+    dataToUse.forEach(c => scopeSel.innerHTML += `<option value="${c.id}">${c.name} County</option>`);
+  } 
+  else if (level === 'constituency') {
+    dataToUse = CONSTITUENCIES;
+    dataToUse.forEach(c => scopeSel.innerHTML += `<option value="${c.id}">${c.name} Constituency</option>`);
+  } 
+  else if (level === 'ward') {
+    dataToUse = WARDS;
+    dataToUse.forEach(w => scopeSel.innerHTML += `<option value="${w.id}">${w.name} Ward</option>`);
+  }
+
+  document.getElementById('lockToggles').innerHTML = '<div class="empty" style="padding: 10px;">Select an area to load locks.</div>';
+}
+
+async function loadLockUI() {
+  const level = document.getElementById('lockScopeLevel').value;
+  const scopeId = document.getElementById('lockScopeId').value;
+  const togglesDiv = document.getElementById('lockToggles');
+
+  if (!scopeId) {
+    togglesDiv.innerHTML = '<div class="empty" style="padding: 10px;">Select an area to load locks.</div>';
+    return;
+  }
+
+  togglesDiv.innerHTML = '<div class="loading-inline" style="padding: 10px;"><i class="fas fa-spinner"></i>Loading locks…</div>';
+
+  // Fetch existing locks for this area
+  const { data: locks, error } = await db.from('position_locks')
+    .select('*')
+    .eq('scope_id', scopeId);
+
+  if (error) {
+    console.error(error);
+    togglesDiv.innerHTML = '<div class="empty" style="color:var(--danger);">Failed to load locks.</div>';
+    return;
+  }
+
+  const lockMap = {};
+  (locks || []).forEach(l => lockMap[l.position] = l.is_locked);
+
+  // Determine which positions to show based on the level
+  let positionsToShow = [];
+  if (level === 'county') positionsToShow = ['President', 'Governor', 'Senator', 'Women Rep'];
+  if (level === 'constituency') positionsToShow = ['MP'];
+  if (level === 'ward') positionsToShow = ['MCA'];
+
+  togglesDiv.innerHTML = positionsToShow.map(pos => {
+    const isLocked = lockMap[pos] || false;
+    const btnClass = isLocked ? 'btn-danger' : 'btn-ghost';
+    const btnIcon = isLocked ? 'fa-lock' : 'fa-unlock';
+    const btnText = isLocked ? 'LOCKED' : 'OPEN';
+    
+    // Disable button if currently saving
+    return `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:12px; background:var(--surface); border:1px solid var(--border); border-radius:10px;">
+        <div style="font-weight:700; font-size:14px; color: var(--ink);">${pos} Seat</div>
+        <button class="btn ${btnClass}" style="min-width: 110px; justify-content: center;" onclick="togglePositionLock('${level}', '${scopeId}', '${pos}', ${isLocked}, this)">
+          <i class="fas ${btnIcon}"></i> ${btnText}
+        </button>
+      </div>
+    `;
+  }).join('');
+}
+
+async function togglePositionLock(level, scopeId, position, currentStatus, btnElement) {
+  const originalHtml = btnElement.innerHTML;
+  btnElement.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…';
+  btnElement.disabled = true;
+
+  try {
+    if (currentStatus) {
+      // Currently LOCKED -> We are UNLOCKING
+      const { error } = await db.from('position_locks')
+        .delete()
+        .match({ scope_id: scopeId, position: position });
+      if (error) throw error;
+      toast(`${position} unlocked successfully.`, 'success');
+    } else {
+      // Currently OPEN -> We are LOCKING
+      const { error } = await db.from('position_locks')
+        .insert({ scope_level: level, scope_id: scopeId, position: position, is_locked: true });
+      if (error) throw error;
+      toast(`${position} locked successfully. Agents can no longer submit this seat.`, 'success');
+    }
+    
+    // Reload the UI to reflect changes
+    loadLockUI();
+    
+  } catch (err) {
+    console.error('Lock error:', err);
+    toast('Failed to update lock: ' + err.message, 'error');
+    btnElement.innerHTML = originalHtml;
+    btnElement.disabled = false;
+  }
+}
 </script>
 </body>
 </html>
