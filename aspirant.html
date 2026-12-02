@@ -1075,7 +1075,8 @@ function getDeviceId() {
 // ================================================================
 //  CONSTANTS & STATE
 // ================================================================
-var USER = null; 
+var USER = null;
+var LOCKED_POSITIONS = []; // Will hold the locks for the current scope
 var TOKEN = "supabase"; 
 var OVERVIEW = null; 
 var VIEW_POS = 'President';
@@ -1297,6 +1298,15 @@ function manualRefresh() {
 async function loadOverview(silent) {
   if (!silent) setPulse('loading');
   try {
+    let lockQuery = db.from('position_locks').select('*').eq('is_locked', true);
+    
+    if (SCOPE_MODE === 'county') lockQuery = lockQuery.eq('scope_id', USER.county);
+    else if (SCOPE_MODE === 'constituency') lockQuery = lockQuery.eq('scope_id', USER.constituency);
+    else if (SCOPE_MODE === 'ward') lockQuery = lockQuery.eq('scope_id', USER.ward);
+    else if (SCOPE_MODE === 'national' && DRILL_COUNTY_ID) lockQuery = lockQuery.eq('scope_id', DRILL_COUNTY_ID);
+    
+    const { data: lockData } = await lockQuery;
+    LOCKED_POSITIONS = lockData || [];
     // --- 1. FETCH GEOGRAPHY TREE ---
     let constQuery = db.from('constituencies').select('*').order('id');
     if (SCOPE_MODE === 'constituency') constQuery = constQuery.eq('id', USER.constituency);
@@ -1508,14 +1518,18 @@ async function fetchTrackerLevel(silent) {
       TRACKER_ROWS = [];
       TRACKER_STREAMS = (res.data || []).map(function (r) {
         var done = (r.positions_done || []).length;
+                // Calculate how many seats are expected for THIS tracker view
+        // (We assume the tracker uses the same global locks for now)
+        var activeSeatsCount = POSITIONS.length - LOCKED_POSITIONS.filter(l => l.position === VIEW_POS).length;
+
         return {
           code: r.stream_code,
           label: 'STR ' + String(r.stream_number).padStart(2, '0'),
           positionsDone: r.positions_done || [],
           forms: r.forms || {},
           done: done,
-          total: POSITIONS.length,
-          isComplete: done >= POSITIONS.length,
+          total: activeSeatsCount,
+          isComplete: done >= activeSeatsCount,
           lastAt: r.last_at,
           lastBy: r.last_by
         };
@@ -1656,7 +1670,8 @@ function renderTrackerStreamCard(s) {
   else if (s.done > 0) chip = { cls: 'partial', label: '<i class="fas fa-circle-half-stroke"></i> ' + s.done + '/' + s.total };
   else chip = { cls: 'pending', label: '<i class="fas fa-circle"></i> Pending' };
 
-  var pipsHtml = POSITIONS.map(function (pos) {
+  var activePips = POSITIONS.filter(p => !LOCKED_POSITIONS.some(l => l.position === p));
+  var pipsHtml = activePips.map(function (pos) {
     var hit = s.positionsDone.indexOf(pos) !== -1;
     var short = POSITION_SHORT[pos] || pos.charAt(0);
     var tip = hit ? pos + ' · tap to view results' : pos + ' · not submitted yet';
@@ -2005,7 +2020,14 @@ function renderHero() {
   let oldHeroVote = -1;
   const oldHeroNode = el.querySelector('[data-count]');
   if (oldHeroNode) oldHeroVote = parseInt(oldHeroNode.getAttribute('data-count'), 10) || 0;
-
+  // CHECK IF THE ENTIRE CURRENT VIEW IS LOCKED
+  var isCurrentViewLocked = LOCKED_POSITIONS.some(l => l.scope_id === (DRILL_COUNTY_ID || USER.county || USER.constituency || USER.ward) && l.position === OVERVIEW.viewingPosition);
+  
+  if (isCurrentViewLocked) {
+    el.className = 'hero other';
+    el.innerHTML = '<div class="hero-inner"><div class="empty" style="padding:20px 0;"><div class="empty-icon" style="color: var(--danger); background: var(--danger-soft);"><i class="fas fa-lock"></i></div><div class="empty-title" style="font-size: 20px; color: var(--danger); font-weight: 800;">Position Locked</div><div class="empty-sub" style="margin-top: 4px;">This seat has been gazetted as unopposed for this area.</div></div></div>';
+    return;
+  }
   // 1. Handle National Grid view (No single leader)
   if (DRILL_LEVEL === 'county' && OVERVIEW.viewingPosition !== 'President') {
     var activeCounties = Object.keys(OVERVIEW.votesByCounty || {}).length;
@@ -2477,7 +2499,17 @@ function renderBoard() {
     </div>`;
     return;
   }
-
+  // CHECK IF CURRENT VIEW IS LOCKED
+  var isCurrentViewLocked = LOCKED_POSITIONS.some(l => l.scope_id === (DRILL_COUNTY_ID || USER.county || USER.constituency || USER.ward) && l.position === OVERVIEW.viewingPosition);
+  
+  if (isCurrentViewLocked) {
+    el.innerHTML = `<div class="empty" style="padding: 40px 20px; background: #FFFFFF; border: 1px solid var(--danger-soft); border-radius: var(--radius);">
+        <div class="empty-icon" style="color: var(--danger); background: var(--danger-soft);"><i class="fas fa-lock"></i></div>
+        <div class="empty-title" style="font-size: 20px; color: var(--danger); font-weight: 800;">Position Locked</div>
+        <div class="empty-sub" style="margin-top: 4px;">No results will be tallied for this seat.</div>
+    </div>`;
+    return;
+  }
   if (el)   el.style.display   = '';
   if (head) head.style.display = '';
 
@@ -3081,6 +3113,14 @@ async function fetchWarLevel(silent) {
     if (WAR_REQ_KEY !== key) return;
 
     WAR_ROWS = res.data || [];
+       var isLockedForScope = LOCKED_POSITIONS.some(l => 
+        l.position === VIEW_POS && 
+        (l.scope_id === USER.county || l.scope_id === USER.constituency || l.scope_id === USER.ward)
+    );
+
+    if (isLockedForScope) {
+        WAR_ROWS = []; // If the whole race is locked, show empty War Room
+    }
     WAR_DATA = level === 'stream'
       ? WAR_ROWS.map(r => ({
           streamCode: r.stream_code, streamNumber: r.stream_number,
@@ -3440,11 +3480,28 @@ function renderDrillGrid() {
   renderBreadcrumb();
 
   // action = { act: 'drill', level: 'ward' }  or  { act: 'stream-detail' }
-  function buildCard(item, votesMap, typeLabel, action, showLeader) {
+   function buildCard(item, votesMap, typeLabel, action, showLeader) {
     if (showLeader === undefined) showLeader = true;
     if (!item) return '';
     var itemKey = item.id || item.code;
     var votes = (showLeader && votesMap && votesMap[itemKey]) ? votesMap[itemKey] : {};
+    
+    // ================================================================
+    // NEW: CHECK IF THIS SPECIFIC AREA IS LOCKED FOR THIS POSITION
+    // ================================================================
+    var isLocked = LOCKED_POSITIONS.some(l => l.scope_id === itemKey && l.position === OVERVIEW.viewingPosition);
+    
+    if (isLocked) {
+        // Render the Card as Locked
+        return '<div class="card" style="opacity: 0.6; cursor: not-allowed; border-left: 4px solid var(--danger); background: var(--danger-soft);">' +
+          '<div class="card-head"><div><div class="card-name">' + esc(item.name || item.code) + '</div><div class="card-sub">' + esc(typeLabel) + '</div></div></div>' +
+          '<div class="card-empty-body" style="min-height: 120px; display: flex; flex-direction: column; justify-content: center;">' +
+            '<i class="fas fa-lock" style="color:var(--danger); opacity:1; margin-bottom:8px;"></i>' +
+            '<div style="color:var(--danger); font-weight:800; font-size:14px;">Position Locked</div>' +
+            '<div style="font-size:11px; color:var(--muted); margin-top:4px;">Direct Ticket</div>' +
+          '</div>' +
+        '</div>';
+    }
     var topCode = Object.keys(votes).sort(function (a, b) { return votes[b] - votes[a]; })[0];
     var topCand = (showLeader && OVERVIEW && OVERVIEW.candMap) ? OVERVIEW.candMap[topCode] : null;
     var total = Object.values(votes).reduce(function (s, v) { return s + v; }, 0);
