@@ -1684,9 +1684,15 @@ function renderStreams() {
 
 function renderContinueCard() {
   var card = document.getElementById('continueCard');
+  
+  // Calculate active positions (ignoring locked ones)
+  var activePositions = POSITIONS.filter(p => !LOCKED_POSITIONS.includes(p));
+
   // Prefer a stream already under way, then the first not finished
-  var target = STREAMS.find(st => { var n = countSubmitted(st.code); return n > 0 && n < POSITIONS.length; })
-            || STREAMS.find(st => countSubmitted(st.code) < POSITIONS.length);
+  var target = STREAMS.find(st => { 
+    var n = countSubmitted(st.code); 
+    return n > 0 && n < activePositions.length; 
+  }) || STREAMS.find(st => countSubmitted(st.code) < activePositions.length);
 
   if (!target) {
     card.innerHTML = '<div class="all-done"><span class="tick"><i class="fas fa-check"></i></span>' +
@@ -1696,13 +1702,18 @@ function renderContinueCard() {
 
   var statuses = STATUSES[target.code] || {};
   var done = countSubmitted(target.code);
-  var nextPos = POSITIONS.find(p => !isSubmitted(statuses, p));
-  var states = POSITIONS.map(p => isSubmitted(statuses, p) ? 'done' : (p === nextPos ? 'next' : 'todo'));
+  
+  // Find the next active position that hasn't been submitted
+  var nextPos = activePositions.find(p => !isSubmitted(statuses, p));
+  
+  // Map states for ONLY the active positions
+  var states = activePositions.map(p => isSubmitted(statuses, p) ? 'done' : (p === nextPos ? 'next' : 'todo'));
   var num = pad2(target.streamNumber);
 
-  var labels = POSITIONS.map((p, i) => '<span class="' + states[i] + '">' + POSITION_SHORT[p] + '</span>').join('');
+  // Labels for the gauge
+  var labels = activePositions.map((p, i) => '<span class="' + states[i] + '">' + POSITION_SHORT[p] + '</span>').join('');
 
-  var cta = SUBMISSION_OPEN
+  var cta = SUBMISSION_OPEN && nextPos
     ? '<button type="button" class="cta-green" onclick="goToEntry(' + jsArg(target.code) + ',' + jsArg(nextPos) + ')"><span>Enter ' + esc(nextPos) + ' results</span><span class="cta-arrow"><i class="fas fa-arrow-right"></i></span></button>'
     : '<button type="button" class="cta-green" onclick="goToPositions(' + jsArg(target.code) + ')"><span>View Stream ' + num + '</span><span class="cta-arrow"><i class="fas fa-arrow-right"></i></span></button>';
 
@@ -1712,7 +1723,6 @@ function renderContinueCard() {
     '<div class="gauge-wrap">' + gaugeSVG(states, done) + '</div>' +
     '<div class="gauge-labels" aria-hidden="true">' + labels + '</div>' + cta;
 }
-
 function goToStreams() {
   showScreen('screenStreams');
   currentStream = null; currentPosition = null;
@@ -2049,6 +2059,13 @@ async function submitNow() {
   var totalCast = parseInt(document.getElementById('entryTotalCast').value) || 0;
   var rejected = parseInt(document.getElementById('entryRejected').value) || 0;
 
+  // Double check locally before sending
+  if (LOCKED_POSITIONS.includes(position)) {
+      toast('Position Locked: This seat is unopposed.', 'error');
+      goToPositions(streamCode);
+      return;
+  }
+
   // ---------- OFFLINE ----------
   if (!navigator.onLine) {
     btn.innerHTML = '<i class="fas fa-save"></i> Saving on phone…';
@@ -2076,6 +2093,7 @@ async function submitNow() {
         p_total_cast: totalCast,
         p_rejected: rejected
       });
+      
       if (error) throw error;
 
       if (!data.success) {
@@ -2085,6 +2103,14 @@ async function submitNow() {
           goToPositions(streamCode);
           return;
         }
+        
+        // --- NEW: CATCH POSITION LOCKED ERROR FROM DB TRIGGER ---
+        if (/Position Locked/i.test(data.message || '')) {
+            toast(data.message, 'error');
+            goToPositions(streamCode);
+            return;
+        }
+
         const se = new Error(data.message);
         se.isServer = true;
         throw se;
@@ -2092,6 +2118,13 @@ async function submitNow() {
       success = true;
     } catch (err) {
       console.warn(`Attempt ${attempt} failed:`, err.message);
+
+      // --- NEW: CATCH POSITION LOCKED ERROR IF IT THREW AS AN EXCEPTION ---
+      if (err.message && err.message.includes('Position Locked')) {
+          toast('Position Locked: This seat is unopposed.', 'error');
+          goToPositions(streamCode);
+          return;
+      }
 
       if (err.isServer) {
         btn.disabled = false;
