@@ -779,6 +779,28 @@
 @media (max-width: 480px) {
   .foot-contact { flex-direction: column; align-items: stretch; }
 }
+
+/* ================================================================
+   LARGE SCREEN HERO NUMBERS (Make them huge on desktops!)
+================================================================ */
+@media (min-width: 1024px) {
+  .hero-stat-num {
+    /* Scale up to 72px on huge screens */
+    font-size: clamp(48px, 5.5vw, 72px) !important; 
+    letter-spacing: -2px; /* Tighter spacing for huge numbers */
+  }
+  
+  .hero-stat-lbl {
+    font-size: 14px !important;
+    letter-spacing: 1px;
+    margin-top: 10px !important;
+  }
+  
+  .hero-stats {
+    gap: 24px !important;
+    padding: 28px 0 !important; /* Give the bigger numbers breathing room */
+  }
+}
 </style>
 </head>
 <body>
