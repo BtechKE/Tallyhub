@@ -1408,19 +1408,23 @@ async function loadStreams(silent) {
       if (await loadFromCache()) return;
       throw new Error("No saved streams on this phone yet. Connect to the internet once to download them.");
     }
-
     const { data: streamsData, error: streamErr } = await db.from('streams')
-      .select('code, stream_number, centre_id, ward_id, centres(name)')
+      .select('code, stream_number, centre_id, ward_id, constituency_id, county_id, centres(name)')
       .in('code', USER.assigned_streams || []);
     if (streamErr) throw streamErr;
+
+    // ================================================================
+    // NEW: FETCH POSITION LOCKS (Includes County, Constituency, and Ward)
+    // ================================================================
     if (streamsData && streamsData.length > 0) {
         const targetConstId = streamsData[0].constituency_id;
         const targetWardId = streamsData[0].ward_id;
+        const targetCountyId = streamsData[0].county_id;
         
         const { data: locksData } = await db.from('position_locks')
             .select('position')
             .eq('is_locked', true)
-            .in('scope_id', [targetConstId, targetWardId]); // Checks both Ward and Constituency locks
+            .in('scope_id', [targetCountyId, targetConstId, targetWardId]); // Now checks all 3 levels!
 
         if (locksData && locksData.length > 0) {
             LOCKED_POSITIONS = locksData.map(l => l.position);
