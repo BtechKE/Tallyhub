@@ -3543,13 +3543,15 @@ function renderDrillGrid() {
 
   if (DRILL_LEVEL === 'county') {
     var myCounties = OVERVIEW && OVERVIEW.counties ? OVERVIEW.counties : [];
-    var show = (OVERVIEW.viewingPosition !== 'MCA');
+    
+    // FIX: MP and MCA are not contested at the county level. 
+    // Only President, Governor, Senator, and Women Rep should show a leading candidate on a county card.
+    var show = (OVERVIEW.viewingPosition !== 'MCA' && OVERVIEW.viewingPosition !== 'MP');
     el.innerHTML = myCounties.map(function (c) {
       return buildCard(c, OVERVIEW.votesByCounty, 'County', { act: 'drill', level: 'constituency' }, show);
     }).join('');
     return;
   }
-
   if (DRILL_LEVEL === 'constituency') {
     var myConsts = OVERVIEW.consts ? OVERVIEW.consts.filter(function (c) { return SCOPE_MODE !== 'national' || c.county_id === DRILL_COUNTY_ID; }) : [];
     var showC = (OVERVIEW.viewingPosition !== 'MCA');
