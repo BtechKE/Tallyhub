@@ -1298,12 +1298,17 @@ function manualRefresh() {
 async function loadOverview(silent) {
   if (!silent) setPulse('loading');
   try {
+       // ================================================================
+    // NEW: FETCH ALL LOCKS RELEVANT TO THIS OFFICIAL
+    // ================================================================
+    const scopeIds = [USER.ward, USER.constituency, USER.county].filter(Boolean);
     let lockQuery = db.from('position_locks').select('*').eq('is_locked', true);
     
-    if (SCOPE_MODE === 'county') lockQuery = lockQuery.eq('scope_id', USER.county);
-    else if (SCOPE_MODE === 'constituency') lockQuery = lockQuery.eq('scope_id', USER.constituency);
-    else if (SCOPE_MODE === 'ward') lockQuery = lockQuery.eq('scope_id', USER.ward);
-    else if (SCOPE_MODE === 'national' && DRILL_COUNTY_ID) lockQuery = lockQuery.eq('scope_id', DRILL_COUNTY_ID);
+    if (scopeIds.length > 0) {
+        lockQuery = lockQuery.in('scope_id', scopeIds);
+    } else if (SCOPE_MODE === 'national' && DRILL_COUNTY_ID) {
+        lockQuery = lockQuery.eq('scope_id', DRILL_COUNTY_ID);
+    }
     
     const { data: lockData } = await lockQuery;
     LOCKED_POSITIONS = lockData || [];
