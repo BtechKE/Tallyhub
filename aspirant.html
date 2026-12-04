@@ -2043,12 +2043,26 @@ function renderHero() {
   var el = document.getElementById('heroCard'); 
   var liveText = timeAgo(lastRefreshAt);
   
-  // Capture old hero vote for the flash effect
   let oldHeroVote = -1;
   const oldHeroNode = el.querySelector('[data-count]');
   if (oldHeroNode) oldHeroVote = parseInt(oldHeroNode.getAttribute('data-count'), 10) || 0;
 
-  // 1. Handle National Grid view (No single leader)
+  // --- FIX: Check ALL scopes for locks ---
+  var isCurrentViewLocked = LOCKED_POSITIONS.some(function(l) {
+      if (l.position !== OVERVIEW.viewingPosition) return false;
+      if (DRILL_COUNTY_ID && l.scope_id === DRILL_COUNTY_ID) return true;
+      if (USER.county && l.scope_id === USER.county) return true;
+      if (USER.constituency && l.scope_id === USER.constituency) return true;
+      if (USER.ward && l.scope_id === USER.ward) return true;
+      return false;
+  });
+
+  if (isCurrentViewLocked) {
+    el.className = 'hero other';
+    el.innerHTML = '<div class="hero-inner"><div class="empty" style="padding:20px 0;"><div class="empty-icon" style="color: var(--danger); background: var(--danger-soft);"><i class="fas fa-lock"></i></div><div class="empty-title" style="font-size: 20px; color: var(--danger); font-weight: 800;">Position Locked</div><div class="empty-sub" style="margin-top: 4px;">This seat has been gazetted as unopposed for this area.</div></div></div>';
+    return;
+  }
+
   if (DRILL_LEVEL === 'county' && OVERVIEW.viewingPosition !== 'President') {
     var activeCounties = Object.keys(OVERVIEW.votesByCounty || {}).length;
     el.className = 'hero other';
@@ -2057,9 +2071,7 @@ function renderHero() {
     return;
   }
 
-  // 2. Handle scope not deep enough
   if (!isRaceScopeActive()) {
-      // FIX: Dynamic prompt based on current drill level
       var reqLevel = 'County';
       if (DRILL_LEVEL === 'constituency') reqLevel = 'Constituency';
       else if (DRILL_LEVEL === 'ward') reqLevel = 'Ward';
@@ -2076,16 +2088,11 @@ function renderHero() {
       return;
   }
 
-  // 3. Get the exact same candidates and votes as the Leaderboard
   var pool = getRaceCandidates();
   var votesMap = getVotesForCurrentDrill();
   
   var cands = pool.map(function(c) {
-      return { 
-          code: c.code, name: c.name, party: c.party, 
-          photo_url: normalizeImageUrl(c.photo_url), 
-          votes: votesMap[c.code] || 0 
-      };
+      return { code: c.code, name: c.name, party: c.party, photo_url: normalizeImageUrl(c.photo_url), votes: votesMap[c.code] || 0 };
   }).sort(function(a,b) { return b.votes - a.votes; });
 
   var total = cands.reduce((s,c)=>s+c.votes, 0);
@@ -2093,25 +2100,12 @@ function renderHero() {
   var runner = cands[1];
   var margin = (leader && runner) ? leader.votes - runner.votes : (leader ? leader.votes : 0);
 
-  // 4. Determine the Scope Label for the hero card
   var scopeLabel = 'Overall National';
   if (DRILL_LEVEL === 'stream') scopeLabel = DRILL_CENTRE_NAME; 
   else if (DRILL_LEVEL === 'centre') scopeLabel = DRILL_WARD_NAME;
   else if (DRILL_LEVEL === 'ward') scopeLabel = DRILL_CONST_NAME || 'Constituency';
-  else if (DRILL_LEVEL === 'constituency') {
-      scopeLabel = DRILL_COUNTY_NAME || (USER.countyName ? USER.countyName + ' County' : 'Overall County');
-  }
+  else if (DRILL_LEVEL === 'constituency') scopeLabel = DRILL_COUNTY_NAME || (USER.countyName ? USER.countyName + ' County' : 'Overall County');
   
-  if (!DRILL_CONST_ID && SCOPE_MODE === 'constituency' && DRILL_LEVEL === 'ward') {
-      var cObj = OVERVIEW.consts.find(c => c.id === USER.constituency);
-      if (cObj) scopeLabel = cObj.name + ' Constituency';
-  }
-  if (!DRILL_WARD && SCOPE_MODE === 'ward' && DRILL_LEVEL === 'centre') {
-      var wObj = OVERVIEW.wards.find(w => w.id === USER.ward);
-      if (wObj) scopeLabel = wObj.name + ' Ward';
-  }
-
-  // 5. Render
   if (!leader || total === 0) {
     el.className = 'hero other';
     el.innerHTML = '<div class="hero-inner"><div class="empty" style="padding:20px 0;"><div class="empty-icon"><i class="fas fa-hourglass-half"></i></div><div class="empty-title">No results in ' + esc(scopeLabel) + '</div></div></div>';
@@ -2505,14 +2499,34 @@ function renderBoard() {
   const el   = document.getElementById('board');
   const head = document.getElementById('boardSectionHead');
 
+  // --- FIX: Check ALL scopes for locks ---
+  var isCurrentViewLocked = LOCKED_POSITIONS.some(function(l) {
+      if (l.position !== OVERVIEW.viewingPosition) return false;
+      if (DRILL_COUNTY_ID && l.scope_id === DRILL_COUNTY_ID) return true;
+      if (USER.county && l.scope_id === USER.county) return true;
+      if (USER.constituency && l.scope_id === USER.constituency) return true;
+      if (USER.ward && l.scope_id === USER.ward) return true;
+      return false;
+  });
+
+  if (isCurrentViewLocked) {
+    if (head) head.style.display = '';
+    if (el) el.style.display = '';
+    if (document.getElementById('boardSub')) document.getElementById('boardSub').textContent = ''; 
+    
+    el.innerHTML = `<div class="empty" style="padding: 40px 20px; background: #FFFFFF; border: 1px solid var(--danger-soft); border-radius: var(--radius);">
+        <div class="empty-icon" style="color: var(--danger); background: var(--danger-soft);"><i class="fas fa-lock"></i></div>
+        <div class="empty-title" style="font-size: 20px; color: var(--danger); font-weight: 800;">Position Locked</div>
+        <div class="empty-sub" style="margin-top: 4px;">No results will be tallied for this seat.</div>
+    </div>`;
+    return;
+  }
+
   if (!isRaceScopeActive()) {
     if (head) head.style.display = '';
     if (el) el.style.display = '';
-    const subEl = document.getElementById('boardSub');
+    if (document.getElementById('boardSub')) document.getElementById('boardSub').textContent = ''; 
     
-    if (subEl) subEl.textContent = ''; 
-    
-    // FIX: Dynamic prompt based on current drill level
     var reqLevel = 'County';
     if (DRILL_LEVEL === 'constituency') reqLevel = 'Constituency';
     else if (DRILL_LEVEL === 'ward') reqLevel = 'Ward';
@@ -2536,10 +2550,7 @@ function renderBoard() {
   }
 
   const votesMap = getVotesForCurrentDrill();
-  const scoped = racePool
-    .map(c => ({ ...c, votes: votesMap[c.code] || 0 }))
-    .sort((a, b) => b.votes - a.votes);
-
+  const scoped = racePool.map(c => ({ ...c, votes: votesMap[c.code] || 0 })).sort((a, b) => b.votes - a.votes);
   const total = scoped.reduce((s, c) => s + c.votes, 0);
 
   const subEl = document.getElementById('boardSub');
@@ -2550,21 +2561,14 @@ function renderBoard() {
     else if (DRILL_LEVEL === 'ward') locName = DRILL_CONST_NAME;
     else if (DRILL_LEVEL === 'constituency') locName = DRILL_COUNTY_NAME;
 
-    if (!locName && SCOPE_MODE === 'constituency' && DRILL_LEVEL === 'ward') {
-        locName = OVERVIEW.consts.find(c => c.id === USER.constituency)?.name || 'Constituency';
-    }
-    if (!locName && SCOPE_MODE === 'ward' && DRILL_LEVEL === 'centre') {
-        locName = OVERVIEW.wards.find(w => w.id === USER.ward)?.name || 'Ward';
-    }
-    if (!locName && SCOPE_MODE === 'county' && DRILL_LEVEL === 'constituency') {
-        locName = USER.countyName ? USER.countyName + ' County' : 'Overall County';
-    }
+    if (!locName && SCOPE_MODE === 'constituency' && DRILL_LEVEL === 'ward') locName = OVERVIEW.consts.find(c => c.id === USER.constituency)?.name || 'Constituency';
+    if (!locName && SCOPE_MODE === 'ward' && DRILL_LEVEL === 'centre') locName = OVERVIEW.wards.find(w => w.id === USER.ward)?.name || 'Ward';
+    if (!locName && SCOPE_MODE === 'county' && DRILL_LEVEL === 'constituency') locName = USER.countyName ? USER.countyName + ' County' : 'Overall County';
 
     if (DRILL_LEVEL === 'county') subEl.textContent = 'All candidates ranked nationally';
     else subEl.textContent = 'Candidates ranked in ' + locName;
   }
 
-  // --- CAPTURE OLD VOTES FOR FLASH EFFECT ---
   const oldVotes = {};
   el.querySelectorAll('.board-row').forEach(row => {
       const code = row.getAttribute('data-code');
@@ -2575,15 +2579,12 @@ function renderBoard() {
   el.innerHTML = scoped.map((c, idx) => {
     const pct    = total > 0 ? (c.votes / total * 100) : 0;
     const isYou  = isOwnCandidate(c.name);
-    
     const oldV = oldVotes[c.code];
     const isUpdate = oldV !== undefined && c.votes > oldV;
     const flashClass = isUpdate ? 'flash-update' : '';
 
     return `
-      <div class="board-row ${idx === 0 ? 'leader' : ''} ${isYou ? 'you' : ''} ${flashClass}"
-           data-code="${c.code}"
-           onclick="openCandidateDetail('${c.code}')">
+      <div class="board-row ${idx === 0 ? 'leader' : ''} ${isYou ? 'you' : ''} ${flashClass}" data-code="${c.code}" onclick="openCandidateDetail('${c.code}')">
         <div class="avatar-wrap ${c.photo_url ? '' : 'no-photo'}">
           ${c.photo_url ? `<img src="${c.photo_url}">` : c.name.charAt(0)}
           <span class="avatar-rank">${idx + 1}</span>
