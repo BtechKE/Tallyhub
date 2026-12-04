@@ -2038,24 +2038,36 @@ function switchPosition(pos) {
   }
 }
 
+  function isCurrentScopeLocked(pos) {
+    // 1. Ward Level (MCA)
+    if (pos === 'MCA') {
+        var wardId = DRILL_WARD || (SCOPE_MODE === 'ward' ? USER.ward : '');
+        if (wardId && LOCKED_POSITIONS.some(l => l.scope_id === wardId && l.position === pos)) return true;
+    }
+    // 2. Constituency Level (MP)
+    if (pos === 'MP') {
+        var constId = DRILL_CONST_ID || (SCOPE_MODE === 'constituency' ? USER.constituency : '');
+        if (constId && LOCKED_POSITIONS.some(l => l.scope_id === constId && l.position === pos)) return true;
+    }
+    // 3. County Level (Gov, Sen, Women Rep, President)
+    if (['Governor', 'Senator', 'Women Rep', 'President'].includes(pos)) {
+        var countyId = DRILL_COUNTY_ID || (SCOPE_MODE === 'county' ? USER.county : '');
+        if (countyId && LOCKED_POSITIONS.some(l => l.scope_id === countyId && l.position === pos)) return true;
+    }
+    return false;
+}
 function renderHero() {
   if (!OVERVIEW) return;
   var el = document.getElementById('heroCard'); 
   var liveText = timeAgo(lastRefreshAt);
   
+  // Capture old hero vote for the flash effect
   let oldHeroVote = -1;
   const oldHeroNode = el.querySelector('[data-count]');
   if (oldHeroNode) oldHeroVote = parseInt(oldHeroNode.getAttribute('data-count'), 10) || 0;
 
-  // --- FIX: Check ALL scopes for locks ---
-  var isCurrentViewLocked = LOCKED_POSITIONS.some(function(l) {
-      if (l.position !== OVERVIEW.viewingPosition) return false;
-      if (DRILL_COUNTY_ID && l.scope_id === DRILL_COUNTY_ID) return true;
-      if (USER.county && l.scope_id === USER.county) return true;
-      if (USER.constituency && l.scope_id === USER.constituency) return true;
-      if (USER.ward && l.scope_id === USER.ward) return true;
-      return false;
-  });
+  // 1. Check if this specific view is locked
+  var isCurrentViewLocked = isCurrentScopeLocked(OVERVIEW.viewingPosition);
 
   if (isCurrentViewLocked) {
     el.className = 'hero other';
@@ -2063,6 +2075,7 @@ function renderHero() {
     return;
   }
 
+  // 2. Handle National Grid view (No single leader)
   if (DRILL_LEVEL === 'county' && OVERVIEW.viewingPosition !== 'President') {
     var activeCounties = Object.keys(OVERVIEW.votesByCounty || {}).length;
     el.className = 'hero other';
@@ -2071,6 +2084,7 @@ function renderHero() {
     return;
   }
 
+  // 3. Handle scope not deep enough
   if (!isRaceScopeActive()) {
       var reqLevel = 'County';
       if (DRILL_LEVEL === 'constituency') reqLevel = 'Constituency';
@@ -2088,11 +2102,16 @@ function renderHero() {
       return;
   }
 
+  // 4. Get the exact same candidates and votes as the Leaderboard
   var pool = getRaceCandidates();
   var votesMap = getVotesForCurrentDrill();
   
   var cands = pool.map(function(c) {
-      return { code: c.code, name: c.name, party: c.party, photo_url: normalizeImageUrl(c.photo_url), votes: votesMap[c.code] || 0 };
+      return { 
+          code: c.code, name: c.name, party: c.party, 
+          photo_url: normalizeImageUrl(c.photo_url), 
+          votes: votesMap[c.code] || 0 
+      };
   }).sort(function(a,b) { return b.votes - a.votes; });
 
   var total = cands.reduce((s,c)=>s+c.votes, 0);
@@ -2100,12 +2119,25 @@ function renderHero() {
   var runner = cands[1];
   var margin = (leader && runner) ? leader.votes - runner.votes : (leader ? leader.votes : 0);
 
+  // 5. Determine the Scope Label for the hero card
   var scopeLabel = 'Overall National';
   if (DRILL_LEVEL === 'stream') scopeLabel = DRILL_CENTRE_NAME; 
   else if (DRILL_LEVEL === 'centre') scopeLabel = DRILL_WARD_NAME;
   else if (DRILL_LEVEL === 'ward') scopeLabel = DRILL_CONST_NAME || 'Constituency';
-  else if (DRILL_LEVEL === 'constituency') scopeLabel = DRILL_COUNTY_NAME || (USER.countyName ? USER.countyName + ' County' : 'Overall County');
+  else if (DRILL_LEVEL === 'constituency') {
+      scopeLabel = DRILL_COUNTY_NAME || (USER.countyName ? USER.countyName + ' County' : 'Overall County');
+  }
   
+  if (!DRILL_CONST_ID && SCOPE_MODE === 'constituency' && DRILL_LEVEL === 'ward') {
+      var cObj = OVERVIEW.consts.find(c => c.id === USER.constituency);
+      if (cObj) scopeLabel = cObj.name + ' Constituency';
+  }
+  if (!DRILL_WARD && SCOPE_MODE === 'ward' && DRILL_LEVEL === 'centre') {
+      var wObj = OVERVIEW.wards.find(w => w.id === USER.ward);
+      if (wObj) scopeLabel = wObj.name + ' Ward';
+  }
+
+  // 6. Render
   if (!leader || total === 0) {
     el.className = 'hero other';
     el.innerHTML = '<div class="hero-inner"><div class="empty" style="padding:20px 0;"><div class="empty-icon"><i class="fas fa-hourglass-half"></i></div><div class="empty-title">No results in ' + esc(scopeLabel) + '</div></div></div>';
@@ -2499,15 +2531,8 @@ function renderBoard() {
   const el   = document.getElementById('board');
   const head = document.getElementById('boardSectionHead');
 
-  // --- FIX: Check ALL scopes for locks ---
-  var isCurrentViewLocked = LOCKED_POSITIONS.some(function(l) {
-      if (l.position !== OVERVIEW.viewingPosition) return false;
-      if (DRILL_COUNTY_ID && l.scope_id === DRILL_COUNTY_ID) return true;
-      if (USER.county && l.scope_id === USER.county) return true;
-      if (USER.constituency && l.scope_id === USER.constituency) return true;
-      if (USER.ward && l.scope_id === USER.ward) return true;
-      return false;
-  });
+  // 1. Check if this specific view is locked
+  var isCurrentViewLocked = isCurrentScopeLocked(OVERVIEW.viewingPosition);
 
   if (isCurrentViewLocked) {
     if (head) head.style.display = '';
@@ -2522,6 +2547,7 @@ function renderBoard() {
     return;
   }
 
+  // 2. Handle scope not deep enough
   if (!isRaceScopeActive()) {
     if (head) head.style.display = '';
     if (el) el.style.display = '';
@@ -2569,6 +2595,7 @@ function renderBoard() {
     else subEl.textContent = 'Candidates ranked in ' + locName;
   }
 
+  // --- CAPTURE OLD VOTES FOR FLASH EFFECT ---
   const oldVotes = {};
   el.querySelectorAll('.board-row').forEach(row => {
       const code = row.getAttribute('data-code');
@@ -2579,12 +2606,15 @@ function renderBoard() {
   el.innerHTML = scoped.map((c, idx) => {
     const pct    = total > 0 ? (c.votes / total * 100) : 0;
     const isYou  = isOwnCandidate(c.name);
+    
     const oldV = oldVotes[c.code];
     const isUpdate = oldV !== undefined && c.votes > oldV;
     const flashClass = isUpdate ? 'flash-update' : '';
 
     return `
-      <div class="board-row ${idx === 0 ? 'leader' : ''} ${isYou ? 'you' : ''} ${flashClass}" data-code="${c.code}" onclick="openCandidateDetail('${c.code}')">
+      <div class="board-row ${idx === 0 ? 'leader' : ''} ${isYou ? 'you' : ''} ${flashClass}"
+           data-code="${c.code}"
+           onclick="openCandidateDetail('${c.code}')">
         <div class="avatar-wrap ${c.photo_url ? '' : 'no-photo'}">
           ${c.photo_url ? `<img src="${c.photo_url}">` : c.name.charAt(0)}
           <span class="avatar-rank">${idx + 1}</span>
@@ -3492,24 +3522,27 @@ function renderDrillGrid() {
   else if (DRILL_LEVEL === 'ward') { title.textContent = DRILL_CONST_NAME + ' Wards'; sub.textContent = 'Vote share by ward'; }
   else if (DRILL_LEVEL === 'centre') { title.textContent = DRILL_WARD_NAME + ' Centres'; sub.textContent = 'Vote share by polling centre'; }
   else if (DRILL_LEVEL === 'stream') { title.textContent = DRILL_CENTRE_NAME + ' Streams'; sub.textContent = 'Vote share by stream'; }
-
-  document.getElementById('drillCount').textContent = '';
+  
+  document.getElementById('drillCount').textContent = ''; 
   renderBreadcrumb();
 
-  // action = { act: 'drill', level: 'ward' }  or  { act: 'stream-detail' }
-   function buildCard(item, votesMap, typeLabel, action, showLeader) {
-    if (showLeader === undefined) showLeader = true;
+  function buildCard(item, votesMap, typeLabel, onClickAction, showLeader = true) {
     if (!item) return '';
     var itemKey = item.id || item.code;
-    var votes = (showLeader && votesMap && votesMap[itemKey]) ? votesMap[itemKey] : {};
     
-    // ================================================================
-    // NEW: CHECK IF THIS SPECIFIC AREA IS LOCKED FOR THIS POSITION
-    // ================================================================
-    var isLocked = LOCKED_POSITIONS.some(l => l.scope_id === itemKey && l.position === OVERVIEW.viewingPosition);
-    
-    if (isLocked) {
-        // Render the Card as Locked
+    // --- CHECK IF THIS SPECIFIC CARD IS LOCKED ---
+    var isCardLocked = false;
+    if (OVERVIEW.viewingPosition === 'MP' && typeLabel === 'Ward') {
+        if (LOCKED_POSITIONS.some(l => l.scope_id === itemKey && l.position === 'MP')) isCardLocked = true;
+    }
+    if (OVERVIEW.viewingPosition === 'MCA' && typeLabel === 'Polling Centre') {
+        if (LOCKED_POSITIONS.some(l => l.scope_id === itemKey && l.position === 'MCA')) isCardLocked = true;
+    }
+    if (['Governor', 'Senator', 'Women Rep'].includes(OVERVIEW.viewingPosition) && typeLabel === 'Constituency') {
+        if (LOCKED_POSITIONS.some(l => l.scope_id === itemKey && l.position === OVERVIEW.viewingPosition)) isCardLocked = true;
+    }
+
+    if (isCardLocked) {
         return '<div class="card" style="opacity: 0.6; cursor: not-allowed; border-left: 4px solid var(--danger); background: var(--danger-soft);">' +
           '<div class="card-head"><div><div class="card-name">' + esc(item.name || item.code) + '</div><div class="card-sub">' + esc(typeLabel) + '</div></div></div>' +
           '<div class="card-empty-body" style="min-height: 120px; display: flex; flex-direction: column; justify-content: center;">' +
@@ -3519,94 +3552,94 @@ function renderDrillGrid() {
           '</div>' +
         '</div>';
     }
-    var topCode = Object.keys(votes).sort(function (a, b) { return votes[b] - votes[a]; })[0];
-    var topCand = (showLeader && OVERVIEW && OVERVIEW.candMap) ? OVERVIEW.candMap[topCode] : null;
-    var total = Object.values(votes).reduce(function (s, v) { return s + v; }, 0);
-    var pct = total > 0 && topCand ? ((votes[topCode] / total) * 100).toFixed(1) : '0.0';
 
+    var votes = (showLeader && votesMap && votesMap[itemKey]) ? votesMap[itemKey] : {};
+    var topCode = Object.keys(votes).sort((a,b) => votes[b] - votes[a])[0];
+    var topCand = (showLeader && OVERVIEW && OVERVIEW.candMap) ? OVERVIEW.candMap[topCode] : null;
+    var total = Object.values(votes).reduce((s,v) => s+v, 0);
+    var pct = total > 0 && topCand ? ((votes[topCode]/total)*100).toFixed(1) : '0.0';
+    
     var tintStyle = 'border-left: none !important;';
     if (showLeader && topCand && topCand.color && typeof tintBg === 'function') {
-      tintStyle += ' background: linear-gradient(to right, ' + tintBg(topCand.color, 0.08) + ' 0%, #FFFFFF 50%) !important;';
+      tintStyle += ` background: linear-gradient(to right, ${tintBg(topCand.color, 0.08)} 0%, #FFFFFF 50%) !important;`;
     }
 
     var leaderHtml = '';
     if (!showLeader) {
-      leaderHtml = '<div class="card-empty-body" style="min-height: 120px; display: flex; flex-direction: column; justify-content: center;"><i class="fas fa-hand-pointer" style="color:var(--blue); opacity:0.6; margin-bottom:8px;"></i><div style="color:var(--blue); font-weight:800; font-size:14px;">Select ' + esc(typeLabel) + '</div></div>';
+        leaderHtml = `<div class="card-empty-body" style="min-height: 120px; display: flex; flex-direction: column; justify-content: center;"><i class="fas fa-hand-pointer" style="color:var(--blue); opacity:0.6; margin-bottom:8px;"></i><div style="color:var(--blue); font-weight:800; font-size:14px;">Select ${typeLabel}</div></div>`;
     } else if (topCand) {
-      var initial = topCand.name ? topCand.name.charAt(0) : '?';
-      leaderHtml =
-        '<div class="card-leader">' +
-          '<div class="avatar-wrap with-crown ' + (topCand.photo_url ? '' : 'no-photo') + '">' +
-            (topCand.photo_url
-              ? '<img src="' + escAttr(topCand.photo_url) + '" data-fallback="' + escAttr(initial) + '" alt="">'
-              : esc(initial)) +
-            '<span class="avatar-crown"><i class="fas fa-crown"></i></span>' +
-          '</div>' +
-          '<div class="card-leader-info">' +
-            '<div class="card-leader-name">' + esc(topCand.name) + '</div>' +
-            '<div class="card-leader-party">' + esc(topCand.party) + '</div>' +
-          '</div>' +
-        '</div>' +
-        '<div class="card-numbers">' +
-          '<span class="card-votes">' + votes[topCode].toLocaleString() + '</span>' +
-          '<span class="card-pct">' + pct + '%</span>' +
-        '</div>' +
-        '<div class="card-bar"><div class="card-bar-fill" style="width:' + pct + '%;background:' + escAttr(topCand.color || '#A5CF83') + '"></div></div>';
+        leaderHtml = `
+          <div class="card-leader">
+            <div class="avatar-wrap with-crown ${topCand.photo_url ? '' : 'no-photo'}">
+              ${topCand.photo_url 
+                ? `<img src="${topCand.photo_url}" onerror="this.onerror=null; this.style.display='none'; this.parentElement.textContent='${topCand.name ? topCand.name.charAt(0) : '?'}'">` 
+                : (topCand.name ? topCand.name.charAt(0) : '?')}
+              <span class="avatar-crown"><i class="fas fa-crown"></i></span>
+            </div>
+            <div class="card-leader-info">
+              <div class="card-leader-name">${esc(topCand.name)}</div>
+              <div class="card-leader-party">${esc(topCand.party)}</div>
+            </div>
+          </div>
+          <div class="card-numbers">
+            <span class="card-votes">${votes[topCode].toLocaleString()}</span>
+            <span class="card-pct">${pct}%</span>
+          </div>
+          <div class="card-bar">
+            <div class="card-bar-fill" style="width:${pct}%;background:${topCand.color || '#A5CF83'}"></div>
+          </div>
+        `;
     } else {
-      leaderHtml = '<div class="card-empty-body"><i class="fas fa-hourglass-half"></i>No votes yet</div>';
+        leaderHtml = `<div class="card-empty-body"><i class="fas fa-hourglass-half"></i>No votes yet</div>`;
     }
 
-    return '<div class="card" style="' + tintStyle + '" data-act="' + escAttr(action.act) + '"' +
-           (action.level ? ' data-level="' + escAttr(action.level) + '"' : '') +
-           ' data-id="' + escAttr(itemKey) + '">' +
-      '<div class="card-head"><div><div class="card-name">' + esc(item.name || item.code) + '</div><div class="card-sub">' + esc(typeLabel) + '</div></div></div>' +
-      leaderHtml +
-    '</div>';
+    return `<div class="card" style="${tintStyle}" onclick="${onClickAction}">
+      <div class="card-head"><div><div class="card-name">${esc(item.name || item.code)}</div><div class="card-sub">${typeLabel}</div></div></div>
+      ${leaderHtml}
+    </div>`;
   }
 
   if (DRILL_LEVEL === 'county') {
     var myCounties = OVERVIEW && OVERVIEW.counties ? OVERVIEW.counties : [];
-    
-    // FIX: MP and MCA are not contested at the county level. 
-    // Only President, Governor, Senator, and Women Rep should show a leading candidate on a county card.
     var show = (OVERVIEW.viewingPosition !== 'MCA' && OVERVIEW.viewingPosition !== 'MP');
-    el.innerHTML = myCounties.map(function (c) {
-      return buildCard(c, OVERVIEW.votesByCounty, 'County', { act: 'drill', level: 'constituency' }, show);
-    }).join('');
+    el.innerHTML = myCounties.map(c => 
+      buildCard(c, OVERVIEW.votesByCounty, 'County', `drillDown('constituency', '${c.id}', '${c.name}')`, show)
+    ).join('');
     return;
   }
+
   if (DRILL_LEVEL === 'constituency') {
-    var myConsts = OVERVIEW.consts ? OVERVIEW.consts.filter(function (c) { return SCOPE_MODE !== 'national' || c.county_id === DRILL_COUNTY_ID; }) : [];
-    var showC = (OVERVIEW.viewingPosition !== 'MCA');
-    el.innerHTML = myConsts.map(function (c) {
-      return buildCard(c, OVERVIEW.votesByConst, 'Constituency', { act: 'drill', level: 'ward' }, showC);
-    }).join('');
+    var myConsts = OVERVIEW.consts ? OVERVIEW.consts.filter(c => SCOPE_MODE !== 'national' || c.county_id === DRILL_COUNTY_ID) : [];
+    var show = (OVERVIEW.viewingPosition !== 'MCA'); 
+    el.innerHTML = myConsts.map(c => 
+      buildCard(c, OVERVIEW.votesByConst, 'Constituency', `drillDown('ward', '${c.id}', '${c.name}')`, show)
+    ).join('');
     return;
   }
 
   if (DRILL_LEVEL === 'ward') {
     var targetConstId = DRILL_CONST_ID || (SCOPE_MODE === 'constituency' ? USER.constituency : '');
-    var myWards = OVERVIEW.wards ? OVERVIEW.wards.filter(function (w) { return w.constituency_id === targetConstId; }) : [];
-    el.innerHTML = myWards.map(function (w) {
-      return buildCard(w, OVERVIEW.votesByWard, 'Ward', { act: 'drill', level: 'centre' }, true);
-    }).join('');
+    var myWards = OVERVIEW.wards ? OVERVIEW.wards.filter(w => w.constituency_id === targetConstId) : [];
+    el.innerHTML = myWards.map(w => 
+      buildCard(w, OVERVIEW.votesByWard, 'Ward', `drillDown('centre', '${w.id}', '${w.name}')`, true)
+    ).join('');
     return;
   }
 
   if (DRILL_LEVEL === 'centre') {
     var targetWardId = DRILL_WARD || (SCOPE_MODE === 'ward' ? USER.ward : '');
-    var myCentres = OVERVIEW.centres ? OVERVIEW.centres.filter(function (c) { return c.ward_id === targetWardId; }) : [];
-    el.innerHTML = myCentres.map(function (c) {
-      return buildCard(c, OVERVIEW.votesByCentre, 'Polling Centre', { act: 'drill', level: 'stream' }, true);
-    }).join('');
+    var myCentres = OVERVIEW.centres ? OVERVIEW.centres.filter(c => c.ward_id === targetWardId) : [];
+    el.innerHTML = myCentres.map(c => 
+      buildCard(c, OVERVIEW.votesByCentre, 'Polling Centre', `drillDown('stream', '${c.id}', '${c.name}')`, true)
+    ).join('');
     return;
   }
 
   if (DRILL_LEVEL === 'stream') {
-    var myStreams = OVERVIEW.streams ? OVERVIEW.streams.filter(function (s) { return s.centre_id === DRILL_CENTRE; }) : [];
-    el.innerHTML = myStreams.map(function (s) {
+    var myStreams = OVERVIEW.streams ? OVERVIEW.streams.filter(s => s.centre_id === DRILL_CENTRE) : [];
+    el.innerHTML = myStreams.map(s => {
       var streamLabel = 'STR ' + String(s.stream_number).padStart(2, '0');
-      return buildCard({ code: s.code, name: streamLabel }, OVERVIEW.votesByStream, s.code, { act: 'stream-detail' }, true);
+      return buildCard({ code: s.code, name: streamLabel }, OVERVIEW.votesByStream, s.code, `openStreamDetail('${s.code}')`, true);
     }).join('');
     return;
   }
