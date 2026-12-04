@@ -1605,12 +1605,19 @@ function gaugeSVG(states, done) {
     var r = deg * Math.PI / 180;
     return (cx + R * Math.cos(r)).toFixed(2) + ' ' + (cy + R * Math.sin(r)).toFixed(2);
   }
+  
+  // Calculate the angle step based on the number of active states (e.g., 5 or 6)
+  var angleStep = 180 / states.length;
+  
   var paths = states.map(function (s, i) {
-    var a1 = 180 + i * 30 + gap / 2, a2 = 180 + (i + 1) * 30 - gap / 2;
+    var a1 = 180 + i * angleStep + gap / 2; 
+    var a2 = 180 + (i + 1) * angleStep - gap / 2;
     return '<path class="seg seg-' + s + '" d="M ' + pt(a1) + ' A ' + R + ' ' + R + ' 0 0 1 ' + pt(a2) + '"/>';
   }).join('');
-  return '<svg class="gauge" viewBox="0 0 200 112" role="img" aria-label="' + done + ' of 6 positions submitted">' + paths +
-    '<text x="100" y="88" text-anchor="middle" class="g-num">' + done + '/6</text>' +
+  
+  // FIX: Use states.length instead of hardcoded 6
+  return '<svg class="gauge" viewBox="0 0 200 112" role="img" aria-label="' + done + ' of ' + states.length + ' positions submitted">' + paths +
+    '<text x="100" y="88" text-anchor="middle" class="g-num">' + done + '/' + states.length + '</text>' +
     '<text x="100" y="106" text-anchor="middle" class="g-lbl">positions submitted</text></svg>';
 }
 
