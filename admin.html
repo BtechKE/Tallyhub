@@ -2920,6 +2920,26 @@ body::after {
       </div>
       <button class="modal-close" onclick="closeCorrectionModal()"><i class="fas fa-times"></i></button>
     </div>
+        <!-- NEW TURNOUT CORRECTION SECTION -->
+    <div style="background: var(--bg); border: 1px solid var(--border-strong); border-radius: 12px; padding: 16px; margin-bottom: 16px;">
+      <div style="font-size: 13px; font-weight: 800; color: var(--text); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px;">Turnout Correction</div>
+      
+      <div class="form-row" style="gap: 12px; margin-bottom: 12px;">
+        <div class="form-group" style="margin: 0;">
+          <label>Total Cast</label>
+          <input type="number" id="correctionTotalCast" oninput="recalculateCorrectionBanner()" style="padding: 10px; border-radius: 10px; border: 1.5px solid var(--border-strong); width: 100%; font-weight: 700; font-size: 16px;">
+        </div>
+        <div class="form-group" style="margin: 0;">
+          <label>Rejected</label>
+          <input type="number" id="correctionRejected" oninput="recalculateCorrectionBanner()" style="padding: 10px; border-radius: 10px; border: 1.5px solid var(--border-strong); width: 100%; font-weight: 700; font-size: 16px;">
+        </div>
+      </div>
+      
+      <div style="font-size: 12px; color: var(--text-muted); font-weight: 600;">
+        Valid Votes: <span id="correctionValidVotes" style="color: var(--primary-dark); font-size: 14px;">0</span>
+        <span style="margin-left: 8px; font-weight: 400;">(Total Cast - Rejected)</span>
+      </div>
+    </div>
     <div id="correctionList" style="display: flex; flex-direction: column; gap: 10px; max-height: 45vh; overflow-y: auto; margin-bottom: 12px;"></div>
     <div id="correctionTotals" style="font-size: 13px; font-weight: 700; padding: 10px 12px; border-radius: 10px; margin-bottom: 14px;"></div>
     <div class="form-group">
@@ -7816,7 +7836,7 @@ function sendWhatsAppCredentials(phone, role, username, password, centreString =
     
     window.open(waLink, '_blank');
 }
-  // ================================================================
+// ================================================================
 //  ADMIN — CORRECT RESULT
 // ================================================================
 var CORRECTION_CTX = { streamCode: null, position: null, data: [], totalCast: 0, rejected: 0, valid: 0, registered: 0 };
@@ -7830,6 +7850,12 @@ async function openCorrectionModal(streamCode, position) {
   document.getElementById('correctionTotals').style.background = 'transparent';
   document.getElementById('correctionReason').value = 'PO Error';
   document.getElementById('correctionNote').value = '';
+  
+  // NEW: Clear turnout inputs while loading
+  document.getElementById('correctionTotalCast').value = '';
+  document.getElementById('correctionRejected').value = '';
+  document.getElementById('correctionValidVotes').textContent = '0';
+
   updateCorrectionNoteHint();
   document.getElementById('correctionModal').classList.add('active');
 
@@ -7839,11 +7865,18 @@ async function openCorrectionModal(streamCode, position) {
     });
     if (error) throw error;
     if (!data || !data.success) throw new Error((data && data.message) || 'Failed to fetch');
+    
     CORRECTION_CTX.data = data.data || [];
     CORRECTION_CTX.totalCast = data.total_cast || 0;
     CORRECTION_CTX.rejected = data.rejected || 0;
     CORRECTION_CTX.valid = data.valid || 0;
     CORRECTION_CTX.registered = data.registered || 0;
+
+    // NEW: Populate the turnout inputs
+    document.getElementById('correctionTotalCast').value = CORRECTION_CTX.totalCast;
+    document.getElementById('correctionRejected').value = CORRECTION_CTX.rejected;
+    document.getElementById('correctionValidVotes').textContent = CORRECTION_CTX.valid.toLocaleString();
+
     renderCorrectionList();
   } catch (err) {
     document.getElementById('correctionList').innerHTML = '<div class="empty">' + esc(err.message) + '</div>';
@@ -7898,16 +7931,27 @@ function readCorrectionInputs() {
 // Live "candidates total vs valid votes" line
 function updateCorrectionTotals() {
   var box = document.getElementById('correctionTotals');
+  
+  // NEW: Read the turnout inputs
+  var castInput = document.getElementById('correctionTotalCast').value;
+  var rejInput = document.getElementById('correctionRejected').value;
+  var newCast = castInput === '' ? CORRECTION_CTX.totalCast : parseInt(castInput) || 0;
+  var newRej = rejInput === '' ? CORRECTION_CTX.rejected : parseInt(rejInput) || 0;
+  var newValid = Math.max(0, newCast - newRej);
+
+  // Update the text under the inputs
+  document.getElementById('correctionValidVotes').textContent = newValid.toLocaleString();
+
   var read = readCorrectionInputs();
   var sum = read.rows.reduce(function (s, r) { return s + r.newVotes; }, 0);
-  var valid = CORRECTION_CTX.valid;
-  var diff = sum - valid;
+  var diff = sum - newValid;
   var ok = diff === 0 && read.errors.length === 0;
+  
   box.style.background = ok ? 'rgba(74, 124, 58, 0.1)' : 'var(--danger-soft)';
   box.style.color = ok ? '#4A7C3A' : 'var(--danger)';
   box.innerHTML =
-    'Candidates total: ' + sum.toLocaleString() + ' · Valid votes: ' + valid.toLocaleString() +
-    ' <span style="font-weight:600;">(cast ' + CORRECTION_CTX.totalCast.toLocaleString() + ' − rejected ' + CORRECTION_CTX.rejected.toLocaleString() + ')</span>' +
+    'Candidates total: ' + sum.toLocaleString() + ' · Valid votes: ' + newValid.toLocaleString() +
+    ' <span style="font-weight:600;">(cast ' + newCast.toLocaleString() + ' − rejected ' + newRej.toLocaleString() + ')</span>' +
     (ok ? ' <i class="fas fa-check-circle"></i>' : (read.errors.length ? '' : ' · Difference: ' + (diff > 0 ? '+' : '') + diff.toLocaleString()));
 }
 
@@ -7933,23 +7977,46 @@ async function saveCorrection() {
     return;
   }
 
-  // Only send what actually changed
+  // NEW: Read the turnout values
+  var newCast = parseInt(document.getElementById('correctionTotalCast').value) || 0;
+  var newRej = parseInt(document.getElementById('correctionRejected').value) || 0;
+  var newValid = Math.max(0, newCast - newRej);
+
+  // Check if turnout changed
+  var turnoutChanged = (newCast !== CORRECTION_CTX.totalCast) || (newRej !== CORRECTION_CTX.rejected);
+
+  // Only send candidates that actually changed
   var changes = read.rows.filter(function (r) {
     var old = r.c.has_row ? Number(r.c.current_votes) : 0;
     return r.newVotes !== old || (!r.c.has_row && r.newVotes > 0);
   });
-  if (!changes.length) { toast('Nothing changed — the numbers match the current result.', 'info'); return; }
 
-  // Confirmation with old → new
+  if (!changes.length && !turnoutChanged) { 
+    toast('Nothing changed — the numbers match the current result.', 'info'); 
+    return; 
+  }
+
+  // Confirmation message
   var sum = read.rows.reduce(function (s, r) { return s + r.newVotes; }, 0);
-  var mismatch = sum !== CORRECTION_CTX.valid;
-  var msg = '<div style="text-align:left;">' +
-    changes.map(function (r) {
+  var mismatch = sum !== newValid;
+  
+  var msg = '<div style="text-align:left;">';
+  
+  if (turnoutChanged) {
+    msg += '<div style="margin-bottom:8px; padding-bottom:8px; border-bottom:1px dashed var(--border-strong);">' +
+      '<strong>Turnout:</strong> ' + CORRECTION_CTX.totalCast + ' → ' + newCast + ' (Cast), ' + 
+      CORRECTION_CTX.rejected + ' → ' + newRej + ' (Rejected)</div>';
+  }
+
+  if (changes.length) {
+    msg += changes.map(function (r) {
       var old = r.c.has_row ? Number(r.c.current_votes).toLocaleString() : '—';
       return '<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0;"><span>' + esc(r.c.name) + '</span><strong>' + old + ' → ' + r.newVotes.toLocaleString() + '</strong></div>';
-    }).join('') +
-    '<div style="margin-top:8px;font-size:12px;">Reason: <strong>' + esc(reason) + '</strong>' + (note ? ' · ' + esc(note) : '') + '</div>' +
-    (mismatch ? '<div style="margin-top:8px;font-size:12px;color:var(--danger);font-weight:700;">Candidates total (' + sum.toLocaleString() + ') does not match valid votes (' + CORRECTION_CTX.valid.toLocaleString() + '). This stream will stay flagged as an anomaly.</div>' : '') +
+    }).join('');
+  }
+
+  msg += '<div style="margin-top:8px;font-size:12px;">Reason: <strong>' + esc(reason) + '</strong>' + (note ? ' · ' + esc(note) : '') + '</div>' +
+    (mismatch ? '<div style="margin-top:8px;font-size:12px;color:var(--danger);font-weight:700;">Candidates total (' + sum.toLocaleString() + ') does not match valid votes (' + newValid.toLocaleString() + '). This stream will stay flagged as an anomaly.</div>' : '') +
     '</div>';
 
   var ok = await thConfirm({ title: 'Save this correction?', message: msg, tone: 'warn', confirmText: 'Save correction' });
@@ -7964,6 +8031,8 @@ async function saveCorrection() {
       p_stream_code: CORRECTION_CTX.streamCode,
       p_position: CORRECTION_CTX.position,
       p_new_votes: changes.map(function (r) { return { candidate_code: r.c.candidate_code, votes: r.newVotes }; }),
+      p_total_cast: newCast,     // NEW
+      p_rejected: newRej,        // NEW
       p_reason: reason,
       p_note: note || null
     });
@@ -7980,8 +8049,6 @@ async function saveCorrection() {
     btn.innerHTML = '<i class="fas fa-save"></i> Save Correction';
   }
 }
-
-
 
 var AUD_TYPES = {
   MATH:    { tag: 'MATH',         en: 'Totals do not add up',      sw: 'Hesabu hazilingani',
