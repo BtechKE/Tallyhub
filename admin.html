@@ -9170,24 +9170,35 @@ async function togglePositionLock(level, scopeId, position, currentStatus, btnEl
     btnElement.disabled = false;
   }
 }
-  // ================================================================
+// ================================================================
 // SUPPORTER REGISTERS — Admin Management
 // ================================================================
 
 var CURRENT_VERIFY_COUNTY = null;
 var CURRENT_VERIFY_STATUS = false;
+var REGISTERS_LOADED = false;
 
-async function populateRegisterDropdowns() {
-  const { data: counties } = await db.from('counties').select('id, name').order('name');
-  if (!counties) return;
+async function loadRegistersTab() {
+  // Only populate once to save API calls
+  if (REGISTERS_LOADED) return;
+  
+  // Use your existing global COUNTIES array or fetch them
+  let countiesData = COUNTIES;
+  if (!countiesData || countiesData.length === 0) {
+      const { data } = await db.from('counties').select('id, name').order('name');
+      countiesData = data || [];
+  }
+
+  const opts = '<option value="">— Select County —</option>' + 
+    countiesData.map(c => `<option value="${c.id}">${toTitleCase(c.name)} County</option>`).join('');
   
   const verifySel = document.getElementById('verifyCountySelector');
   const csvSel = document.getElementById('csvRegCounty');
-  const opts = '<option value="">— Select County —</option>' + 
-    counties.map(c => `<option value="${c.id}">${toTitleCase(c.name)} County</option>`).join('');
   
   if (verifySel) verifySel.innerHTML = opts;
   if (csvSel) csvSel.innerHTML = opts;
+
+  REGISTERS_LOADED = true;
 }
 
 async function loadVerifyStatus(countyId) {
@@ -9243,7 +9254,7 @@ async function uploadSupporterCsv() {
     
     if (lines.length < 2) throw new Error('CSV is empty.');
 
-    // Parse headers
+    // Parse headers (case-insensitive)
     const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/['"]/g, ''));
     const idxId = headers.indexOf('id_number');
     const idxName = headers.indexOf('voter_name');
@@ -9266,7 +9277,7 @@ async function uploadSupporterCsv() {
       });
     }
 
-    // Send in batches of 500 (Supabase payload limit)
+    // Send in batches of 500
     const BATCH = 500;
     let totalImported = 0, totalFailed = 0;
     let allErrors = [];
@@ -9302,13 +9313,6 @@ async function uploadSupporterCsv() {
     btn.innerHTML = '<i class="fas fa-upload"></i> Import Register';
   }
 }
-
-// Hook into your existing switchTab function to load dropdowns
-var _origSwitchTab = window.switchTab;
-window.switchTab = function(name) {
-  if (_origSwitchTab) _origSwitchTab(name);
-  if (name === 'registers') populateRegisterDropdowns();
-};
 </script>
 </body>
 </html>
