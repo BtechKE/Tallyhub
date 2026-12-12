@@ -2561,6 +2561,53 @@ body::after {
   <!-- ============================================================
        SETTINGS
   ============================================================ -->
+  <!-- ============================================================
+     SUPPORTER REGISTERS
+============================================================ -->
+<div class="section" id="sec-registers">
+  <div class="section-card">
+    <div class="section-head">
+      <div>
+        <div class="section-title"><i class="fas fa-users-viewfinder"></i> Supporter Registers</div>
+        <div class="section-desc">Enable voter verification and upload party registers per county.</div>
+      </div>
+    </div>
+
+    <!-- A. County Toggle -->
+    <div style="background: var(--bg); padding: 16px; border-radius: 12px; margin-bottom: 20px; border: 1px solid var(--border);">
+      <div style="font-size: 13px; font-weight: 800; color: var(--text); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px;">1. Enable Verification</div>
+      <div class="form-group">
+        <label>Select County</label>
+        <select id="verifyCountySelector" onchange="loadVerifyStatus(this.value)" style="width:100%; padding:10px; border-radius:10px; border:1.5px solid var(--border-strong);">
+          <option value="">— Select County —</option>
+        </select>
+      </div>
+      <div id="verifyToggleBox" style="display:none; justify-content:space-between; align-items:center; padding:12px; background:var(--surface); border-radius:10px; border:1px solid var(--border);">
+        <span style="font-weight:700; font-size:13px;">Supporter Verification</span>
+        <button class="btn btn-sm" id="verifyToggleBtn" onclick="toggleVerification()">Loading…</button>
+      </div>
+    </div>
+
+    <!-- B. CSV Upload -->
+    <div style="background: var(--bg); padding: 16px; border-radius: 12px; border: 1px solid var(--border);">
+      <div style="font-size: 13px; font-weight: 800; color: var(--text); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px;">2. Upload Register CSV</div>
+      <div class="form-group">
+        <label>County for this Register</label>
+        <select id="csvRegCounty" style="width:100%; padding:10px; border-radius:10px; border:1.5px solid var(--border-strong);">
+          <option value="">— Select County —</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>CSV File <span class="hint">(Headers: id_number, voter_name, phone_number, stream_code)</span></label>
+        <input type="file" id="csvRegFile" accept=".csv" style="padding:10px; background:var(--surface); border:1px solid var(--border); border-radius:8px; width:100%;">
+      </div>
+      <button class="btn btn-primary" id="csvUploadBtn" onclick="uploadSupporterCsv()">
+        <i class="fas fa-upload"></i> Import Register
+      </button>
+      <div id="csvRegResult" style="margin-top:16px; font-size:13px;"></div>
+    </div>
+  </div>
+</div>
   <div class="section" id="sec-settings">
     <div class="section-card">
       <div class="section-head">
@@ -9120,6 +9167,145 @@ async function togglePositionLock(level, scopeId, position, currentStatus, btnEl
     btnElement.disabled = false;
   }
 }
+  // ================================================================
+// SUPPORTER REGISTERS — Admin Management
+// ================================================================
+
+var CURRENT_VERIFY_COUNTY = null;
+var CURRENT_VERIFY_STATUS = false;
+
+async function populateRegisterDropdowns() {
+  const { data: counties } = await db.from('counties').select('id, name').order('name');
+  if (!counties) return;
+  
+  const verifySel = document.getElementById('verifyCountySelector');
+  const csvSel = document.getElementById('csvRegCounty');
+  const opts = '<option value="">— Select County —</option>' + 
+    counties.map(c => `<option value="${c.id}">${toTitleCase(c.name)} County</option>`).join('');
+  
+  if (verifySel) verifySel.innerHTML = opts;
+  if (csvSel) csvSel.innerHTML = opts;
+}
+
+async function loadVerifyStatus(countyId) {
+  CURRENT_VERIFY_COUNTY = countyId;
+  const box = document.getElementById('verifyToggleBox');
+  if (!box) return;
+  
+  if (!countyId) { box.style.display = 'none'; return; }
+
+  const { data } = await db.from('counties').select('verify_supporters').eq('id', countyId).single();
+  CURRENT_VERIFY_STATUS = data?.verify_supporters || false;
+  box.style.display = 'flex';
+  
+  const btn = document.getElementById('verifyToggleBtn');
+  if (CURRENT_VERIFY_STATUS) {
+    btn.className = 'btn btn-sm btn-danger';
+    btn.innerHTML = '<i class="fas fa-check-circle"></i> ON — Click to Disable';
+  } else {
+    btn.className = 'btn btn-sm btn-ghost';
+    btn.innerHTML = '<i class="fas fa-times-circle"></i> OFF — Click to Enable';
+  }
+}
+
+async function toggleVerification() {
+  if (!CURRENT_VERIFY_COUNTY) return;
+  const newStatus = !CURRENT_VERIFY_STATUS;
+  
+  const { error } = await db.from('counties')
+    .update({ verify_supporters: newStatus })
+    .eq('id', CURRENT_VERIFY_COUNTY);
+  
+  if (error) { toast('Failed to update: ' + error.message, 'error'); return; }
+  
+  toast(`Verification ${newStatus ? 'ENABLED' : 'DISABLED'} for this county.`, 'success');
+  loadVerifyStatus(CURRENT_VERIFY_COUNTY);
+}
+
+async function uploadSupporterCsv() {
+  const countyId = document.getElementById('csvRegCounty').value;
+  const fileInput = document.getElementById('csvRegFile');
+  
+  if (!countyId) { toast('Select a county first.', 'error'); return; }
+  if (!fileInput.files.length) { toast('Select a CSV file.', 'error'); return; }
+
+  const btn = document.getElementById('csvUploadBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Importing…';
+
+  try {
+    const file = fileInput.files[0];
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l);
+    
+    if (lines.length < 2) throw new Error('CSV is empty.');
+
+    // Parse headers
+    const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/['"]/g, ''));
+    const idxId = headers.indexOf('id_number');
+    const idxName = headers.indexOf('voter_name');
+    const idxPhone = headers.indexOf('phone_number');
+    const idxStream = headers.indexOf('stream_code');
+
+    if (idxId === -1 || idxStream === -1) {
+      throw new Error('CSV must have "id_number" and "stream_code" headers.');
+    }
+
+    // Parse rows
+    const rows = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(',').map(c => c.trim().replace(/^["']|["']$/g, ''));
+      rows.push({
+        id_number: cols[idxId] || '',
+        voter_name: idxName >= 0 ? (cols[idxName] || '') : '',
+        phone_number: idxPhone >= 0 ? (cols[idxPhone] || '') : '',
+        stream_code: cols[idxStream] || ''
+      });
+    }
+
+    // Send in batches of 500 (Supabase payload limit)
+    const BATCH = 500;
+    let totalImported = 0, totalFailed = 0;
+    let allErrors = [];
+
+    for (let i = 0; i < rows.length; i += BATCH) {
+      const batch = rows.slice(i, i + BATCH);
+      const { data, error } = await db.rpc('import_supporter_register', {
+        p_county_id: countyId, p_rows: batch
+      });
+      if (error) throw error;
+      totalImported += data.imported;
+      totalFailed += data.failed;
+      if (data.errors) allErrors = allErrors.concat(data.errors);
+    }
+
+    document.getElementById('csvRegResult').innerHTML = `
+      <div style="padding:12px; background:var(--primary-soft); border-radius:10px; color:var(--success); font-weight:700;">
+        ✅ Imported: ${totalImported.toLocaleString()}
+      </div>
+      ${totalFailed > 0 ? `
+        <div style="padding:12px; background:var(--danger-soft); border-radius:10px; color:var(--danger); font-weight:700; margin-top:8px;">
+          ❌ Failed: ${totalFailed}
+        </div>
+        <pre style="max-height:200px; overflow:auto; background:var(--surface); padding:10px; border:1px solid var(--border); border-radius:8px; margin-top:8px; font-size:11px;">${JSON.stringify(allErrors.slice(0, 20), null, 2)}</pre>
+      ` : ''}
+    `;
+    toast('Import complete.', 'success');
+  } catch (err) {
+    console.error(err);
+    toast('Import failed: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fas fa-upload"></i> Import Register';
+  }
+}
+
+// Hook into your existing switchTab function to load dropdowns
+var _origSwitchTab = window.switchTab;
+window.switchTab = function(name) {
+  if (_origSwitchTab) _origSwitchTab(name);
+  if (name === 'registers') populateRegisterDropdowns();
+};
 </script>
 </body>
 </html>
