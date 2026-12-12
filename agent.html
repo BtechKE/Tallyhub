@@ -754,6 +754,113 @@ button { cursor: pointer; }
   font-weight: 700;
 }
 .btn-later:active { background: #E1E5DE; }
+
+/* ================================================================
+   VERIFICATION SCREEN
+================================================================ */
+.verify-container { max-width: 500px; margin: 0 auto; padding: 20px 16px; }
+.verify-header { text-align: center; margin-bottom: 24px; }
+.verify-header .icon-wrap {
+  width: 72px; height: 72px; border-radius: 22px;
+  background: linear-gradient(135deg, rgba(21,145,220,0.15), rgba(21,145,220,0.05));
+  color: var(--blue-action); display: flex; align-items: center; justify-content: center;
+  font-size: 30px; margin: 0 auto 16px; box-shadow: 0 8px 24px rgba(21,145,220,0.15);
+}
+.verify-header h2 { font-size: 24px; font-weight: 800; color: var(--ink); letter-spacing: -0.5px; margin-bottom: 6px; }
+.verify-header p { font-size: 14px; color: var(--muted); line-height: 1.5; max-width: 320px; margin: 0 auto; }
+
+.verify-counter {
+  background: linear-gradient(135deg, var(--panel), var(--panel-2));
+  border-radius: 20px; padding: 20px; display: flex; justify-content: space-between;
+  align-items: center; margin-bottom: 24px; box-shadow: 0 12px 32px rgba(22,24,26,0.15);
+}
+.verify-counter .stat-block { text-align: center; flex: 1; }
+.verify-counter .stat-num { font-size: 36px; font-weight: 800; color: var(--green); line-height: 1; letter-spacing: -1.5px; font-variant-numeric: tabular-nums; }
+.verify-counter .stat-lbl { font-size: 10px; font-weight: 700; color: var(--panel-muted); text-transform: uppercase; letter-spacing: 0.8px; margin-top: 6px; }
+.verify-counter .divider { width: 1px; height: 40px; background: var(--panel-line); }
+
+.verify-input-box { position: relative; margin-bottom: 16px; }
+.verify-input-box i { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); font-size: 20px; color: var(--muted); pointer-events: none; }
+.verify-input {
+  width: 100%; height: 72px; padding: 0 20px 0 56px;
+  font-size: 24px; font-weight: 800; letter-spacing: 2px; font-variant-numeric: tabular-nums;
+  background: var(--surface); border: 2.5px solid var(--border-strong); border-radius: 18px;
+  color: var(--ink); outline: none; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.verify-input:focus { border-color: var(--blue-action); box-shadow: 0 0 0 5px rgba(21,145,220,0.12); }
+.verify-input::placeholder { font-size: 16px; font-weight: 600; letter-spacing: 0.5px; color: var(--faint); }
+
+.verify-btn {
+  width: 100%; height: 60px;
+  background: linear-gradient(135deg, var(--blue-action), var(--blue-action-dark));
+  color: #FFF; border: none; border-radius: 16px;
+  font-size: 16px; font-weight: 800; letter-spacing: 0.3px;
+  display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer;
+  box-shadow: 0 8px 20px rgba(21,145,220,0.35); transition: transform 0.12s, box-shadow 0.15s;
+}
+.verify-btn:active { transform: scale(0.97); box-shadow: 0 4px 12px rgba(21,145,220,0.3); }
+.verify-btn:disabled { background: #D5DAD3; color: #7D857F; box-shadow: none; cursor: not-allowed; }
+
+.verify-result { min-height: 0; max-height: 0; overflow: hidden; transition: max-height 0.35s ease, opacity 0.25s ease, margin 0.3s ease; opacity: 0; margin-top: 0; }
+.verify-result.show { max-height: 300px; opacity: 1; margin-top: 20px; }
+
+.result-card { padding: 24px 20px; border-radius: 18px; text-align: center; animation: slideIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes slideIn { from { transform: scale(0.92) translateY(8px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+.result-icon { width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 32px; margin: 0 auto 16px; }
+.result-title { font-size: 22px; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 6px; }
+.result-name { font-size: 26px; font-weight: 800; letter-spacing: -0.6px; margin-bottom: 10px; }
+.result-sub { font-size: 13px; line-height: 1.5; font-weight: 500; }
+
+.result-card.success { background: linear-gradient(135deg, rgba(165,207,131,0.22), rgba(126,174,92,0.08)); border: 2px solid var(--green-dark); }
+.result-card.success .result-icon { background: var(--green); color: var(--ink-logo); box-shadow: 0 8px 24px rgba(165,207,131,0.5); }
+.result-card.success .result-title { color: var(--green-strong); }
+.result-card.success .result-name { color: var(--ink); }
+.result-card.success .result-sub { color: var(--green-ink); }
+
+.result-card.danger { background: linear-gradient(135deg, rgba(196,69,58,0.15), rgba(196,69,58,0.04)); border: 2px solid var(--danger); }
+.result-card.danger .result-icon { background: var(--danger); color: #FFF; box-shadow: 0 8px 24px rgba(196,69,58,0.4); }
+.result-card.danger .result-title { color: var(--danger); }
+.result-card.danger .result-sub { color: #8A2E27; }
+
+.result-card.warning { background: linear-gradient(135deg, rgba(184,134,11,0.15), rgba(184,134,11,0.04)); border: 2px solid var(--warning); }
+.result-card.warning .result-icon { background: var(--warning); color: #FFF; box-shadow: 0 8px 24px rgba(184,134,11,0.4); }
+.result-card.warning .result-title { color: var(--warning); }
+.result-card.warning .result-sub { color: #7A5806; }
+
+.verify-close-btn {
+  width: 100%; height: 56px; margin-top: 24px;
+  background: var(--surface); color: var(--danger); border: 2px solid var(--danger);
+  border-radius: 16px; font-size: 15px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.verify-close-btn:hover { background: var(--danger); color: #FFF; }
+
+.gate-screen { padding: 60px 24px; text-align: center; }
+.gate-screen .gate-icon {
+  width: 96px; height: 96px; border-radius: 28px;
+  background: linear-gradient(135deg, rgba(21,145,220,0.15), rgba(21,145,220,0.05));
+  color: var(--blue-action); display: flex; align-items: center; justify-content: center;
+  font-size: 42px; margin: 0 auto 24px; animation: pulse-gate 2s ease-in-out infinite;
+}
+@keyframes pulse-gate {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(21,145,220,0.4); }
+  50% { transform: scale(1.03); box-shadow: 0 0 0 20px rgba(21,145,220,0); }
+}
+.gate-screen h2 { font-size: 26px; font-weight: 800; color: var(--ink); margin-bottom: 8px; letter-spacing: -0.5px; }
+.gate-screen p { font-size: 15px; color: var(--muted); margin-bottom: 32px; line-height: 1.5; max-width: 320px; margin-left: auto; margin-right: auto; }
+.gate-btn {
+  width: 100%; max-width: 320px; height: 64px;
+  background: linear-gradient(135deg, var(--blue-action), var(--blue-action-dark));
+  color: #FFF; border: none; border-radius: 18px;
+  font-size: 17px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  margin: 0 auto; cursor: pointer;
+  box-shadow: 0 12px 32px rgba(21,145,220,0.4); transition: transform 0.12s;
+}
+.gate-btn:active { transform: scale(0.97); }
+
+    
   </style>
 </head>
 <body>
@@ -1098,7 +1205,58 @@ button { cursor: pointer; }
     <button class="btn btn-ghost" style="width:100%;" onclick="document.getElementById('imageViewerModal').classList.remove('active')"><i class="fas fa-times"></i> Close</button>
   </div>
 </div>
+<!-- ============================================================
+     VERIFICATION TEMPLATES
+============================================================ -->
+<template id="tpl-gate-open">
+  <div class="gate-screen">
+    <div class="gate-icon"><i class="fas fa-door-open"></i></div>
+    <h2>Counting Locked</h2>
+    <p>You must open the voter register before you can verify supporters or start counting.</p>
+    <button class="gate-btn" onclick="openStreamRegister()">
+      <i class="fas fa-play-circle"></i> Open Voter Register
+    </button>
+  </div>
+</template>
 
+<template id="tpl-verify">
+  <div class="verify-container">
+    <div class="verify-header">
+      <div class="icon-wrap"><i class="fas fa-user-check"></i></div>
+      <h2>Voter Verification</h2>
+      <p>Enter the ID Number from the voter's ID card.</p>
+    </div>
+
+    <div class="verify-counter">
+      <div class="stat-block">
+        <div class="stat-num" id="v-count">0</div>
+        <div class="stat-lbl">Verified</div>
+      </div>
+      <div class="divider"></div>
+      <div class="stat-block">
+        <div class="stat-num" style="color: var(--green);" id="v-total">0</div>
+        <div class="stat-lbl">Registered</div>
+      </div>
+    </div>
+
+    <div class="verify-input-box">
+      <i class="fas fa-id-card"></i>
+      <input type="text" id="voterIdInput" class="verify-input" placeholder="Enter ID Number" 
+             inputmode="numeric" autocomplete="off" 
+             onkeydown="if(event.key==='Enter') verifyVoter()">
+    </div>
+
+    <button class="verify-btn" id="verifyBtn" onclick="verifyVoter()">
+      <i class="fas fa-search"></i> Verify Voter
+    </button>
+
+    <div class="verify-result" id="verifyResult"></div>
+
+    <button class="verify-close-btn" onclick="closeStreamRegister()">
+      <i class="fas fa-lock"></i> Close Register & Start Counting
+    </button>
+  </div>
+</template>
 <script>
 // ================================================================
 //  SUPABASE INITIALIZATION
@@ -1137,6 +1295,7 @@ window.addEventListener('online', () => {
   loadCountingStatus();
   syncOfflineData();
   prefetchOfflineData();
+  syncOfflineVoters();
 });
 window.addEventListener('offline', () => {
   toast('You are offline. Results will be saved on this phone.', 'error');
@@ -1508,6 +1667,7 @@ async function prefetchOfflineData(force) {
   const photoUrls = new Set();
 
   try {
+    // --- 1. CACHE REGISTERED VOTERS ---
     const codes = STREAMS.map(s => s.code);
     const { data: regs, error: regErr } = await db.from('streams')
       .select('code, registered_voters').in('code', codes);
@@ -1516,6 +1676,7 @@ async function prefetchOfflineData(force) {
       await offlineStore.setItem('cached_reg_' + r.code, r.registered_voters || 0);
     }
 
+    // --- 2. CACHE CANDIDATES (Existing Logic) ---
     const tasks = [];
     STREAMS.forEach(st => POSITIONS.forEach(pos => tasks.push({ code: st.code, pos })));
 
@@ -1539,11 +1700,52 @@ async function prefetchOfflineData(force) {
     }
     await Promise.all([worker(), worker(), worker(), worker()]);
 
+    // --- 3. CACHE PHOTO IMAGES ---
     await Promise.all([...photoUrls].map(url => new Promise(res => {
       const img = new Image();
       img.onload = img.onerror = () => res();
       img.src = url;
     })));
+
+    // ================================================================
+    // --- 4. NEW: CACHE VOTER REGISTERS (Only if verification is ON) ---
+    // ================================================================
+    try {
+      const { data: county } = await db.from('counties')
+        .select('verify_supporters')
+        .eq('id', USER.county_id)
+        .single();
+
+      if (county && county.verify_supporters) {
+        console.log('[Prefetch] Verification enabled. Caching voters...');
+        let totalVoters = 0;
+
+        for (const stream of STREAMS) {
+          try {
+            const { data: voters, error: vErr } = await db.rpc('get_stream_voters', {
+              p_stream_code: stream.code
+            });
+            
+            if (vErr) throw vErr;
+            
+            const voterList = voters || [];
+            await offlineStore.setItem('cached_voters_' + stream.code, voterList);
+            totalVoters += voterList.length;
+            
+            console.log(`✅ Cached ${voterList.length} voters for ${stream.code}`);
+          } catch (vErr) {
+            failures++;
+            console.warn('Voter cache failed for', stream.code, vErr.message);
+          }
+        }
+        console.log(`[Prefetch] Total voters cached: ${totalVoters}`);
+      } else {
+        console.log('[Prefetch] Verification disabled for this county. Skipping voter cache.');
+      }
+    } catch (voterErr) {
+      console.warn('[Prefetch] Could not cache voters:', voterErr);
+    }
+    // ================================================================
 
     if (failures === 0) {
       await offlineStore.setItem('prefetch_done_at', Date.now());
@@ -1736,83 +1938,124 @@ function goToStreams() {
   loadStreams(true);
 }
 
-function goToPositions(streamCode) {
-  if (streamCode) currentStream = STREAMS.find(s => s.code === streamCode);
-  if (!currentStream) { goToStreams(); return; }
+async function goToPositions(streamCode) {
+    if (streamCode) currentStream = STREAMS.find(s => s.code === streamCode);
+    if (!currentStream) { goToStreams(); return; }
 
-  var code = currentStream.code;
-  var num = pad2(currentStream.streamNumber);
-  document.getElementById('posStreamName').textContent = 'Stream ' + num;
-  document.getElementById('posStreamCode').textContent = code + ' · ' + currentStream.centreName;
+    const code = currentStream.code;
+    const num = pad2(currentStream.streamNumber);
+    document.getElementById('posStreamName').textContent = 'Stream ' + num;
+    document.getElementById('posStreamCode').textContent = code + ' · ' + currentStream.centreName;
+    const posList = document.getElementById('positionList');
 
-  var statuses = STATUSES[code] || {};
-  var done = countSubmitted(code);
-  var activePositions = POSITIONS.filter(p => !LOCKED_POSITIONS.includes(p));
-  var formsMissing = activePositions.filter(p => isSubmitted(statuses, p) && !hasForm(code, p)).length;
-  var nextPos = SUBMISSION_OPEN ? activePositions.find(p => !isSubmitted(statuses, p)) : null;
+    // ---- CHECK VERIFICATION GATE ----
+    let requiresVerification = false;
+    try {
+        const { data: county } = await db.from('counties')
+            .select('verify_supporters')
+            .eq('id', USER.county_id)
+            .single();
+        requiresVerification = county?.verify_supporters === true;
+    } catch (e) { console.warn('County check failed', e); }
 
-  document.getElementById('posCount').textContent = done + ' of ' + activePositions.length;
-  var tag = document.getElementById('posFormTag');
-  if (formsMissing) {
-    tag.textContent = formsMissing + (formsMissing === 1 ? ' form missing' : ' forms missing');
-    tag.style.display = '';
-  } else if (done === POSITIONS.length) {
-    tag.textContent = 'Complete';
-    tag.style.display = '';
-  } else {
-    tag.style.display = 'none';
-  }
-  document.getElementById('posSegBar').innerHTML = POSITIONS.map(p =>
-    '<span class="' + (isSubmitted(statuses, p) ? 'done' : (p === nextPos ? 'next' : '')) + '"></span>').join('');
+    if (requiresVerification) {
+        const { data: session } = await db.from('streams')
+            .select('register_opened_at, register_closed_at')
+            .eq('code', code)
+            .single();
 
-  document.getElementById('positionList').innerHTML = POSITIONS.map(pos => {
-    var hit = statuses[pos] || { status: 'pending' };
-    var submitted = hit.status === 'submitted';
-    var icon = '<span class="pos-icon"><i class="fas ' + (POSITION_ICONS[pos] || 'fa-user') + '"></i></span>';
-    var name = '<span class="pos-name">' + esc(pos) + '</span>';
-    var c = jsArg(code), p = jsArg(pos);
-    if (LOCKED_POSITIONS.includes(pos)) {
-      return '<div class="pos-row is-locked" style="background:var(--danger-soft); border-color:var(--danger); opacity:1;">' +
-        '<button type="button" class="pos-main" onclick="toast(\'Position Locked.\', \'error\')">' + icon +
-        '<span class="pos-info">' + name + '<span class="pos-meta" style="color:var(--danger); font-weight:700;">Position Locked (Unopposed)</span></span>' +
-        '<span class="pos-end" style="color:var(--danger); font-size:16px;"><i class="fas fa-lock"></i></span></button></div>';
-    }
-    if (submitted) {
-      var formOk = hasForm(code, pos);
-      var meta = hit.pending ? 'Saved on phone · waiting to sync' : (formOk ? 'Submitted · form attached' : 'Submitted · form missing');
-      if (formOk) {
-        return '<div class="pos-row is-done">' +
-          '<button type="button" class="pos-main" onclick="goToReadonly(' + c + ',' + p + ')">' + icon +
-          '<span class="pos-info">' + name + '<span class="pos-meta">' + meta + '</span></span>' +
-          '<span class="pos-check" aria-label="Complete"><i class="fas fa-check"></i></span></button></div>';
-      }
-      return '<div class="pos-row is-form">' +
-        '<button type="button" class="pos-main" onclick="goToReadonly(' + c + ',' + p + ')">' + icon +
-        '<span class="pos-info">' + name + '<span class="pos-meta">' + meta + '</span></span></button>' +
-        '<button type="button" class="pos-attach" onclick="openUploadModal(' + c + ',' + p + ')"><i class="fas fa-camera"></i> Attach</button></div>';
-    }
+        // STATE 1: Register NOT opened yet
+        if (!session?.register_opened_at) {
+            posList.innerHTML = document.getElementById('tpl-gate-open').innerHTML;
+            document.getElementById('posCount').textContent = '—';
+            document.getElementById('posFormTag').style.display = 'none';
+            document.getElementById('posSegBar').innerHTML = '';
+            showScreen('screenPositions');
+            return;
+        }
 
-    if (!SUBMISSION_OPEN) {
-      return '<div class="pos-row is-locked">' +
-        '<button type="button" class="pos-main" onclick="toast(\'Submission is closed.\', \'error\')">' + icon +
-        '<span class="pos-info">' + name + '<span class="pos-meta">Submission closed</span></span>' +
-        '<span class="pos-end"><i class="fas fa-lock"></i></span></button></div>';
+        // STATE 2: Register opened, not closed → Verification mode
+        if (session.register_opened_at && !session.register_closed_at) {
+            posList.innerHTML = document.getElementById('tpl-verify').innerHTML;
+            
+            const voters = await offlineStore.getItem('cached_voters_' + code) || [];
+            document.getElementById('v-count').textContent = voters.filter(v => v.has_voted).length;
+            document.getElementById('v-total').textContent = voters.length;
+            
+            document.getElementById('posCount').textContent = 'Verifying';
+            document.getElementById('posFormTag').style.display = 'none';
+            document.getElementById('posSegBar').innerHTML = '';
+            showScreen('screenPositions');
+            
+            setTimeout(() => document.getElementById('voterIdInput')?.focus(), 300);
+            return;
+        }
+        // STATE 3: Register closed → Fall through to tallying
     }
 
-    if (pos === nextPos) {
-      return '<div class="pos-row is-next">' +
-        '<button type="button" class="pos-main" onclick="goToEntry(' + c + ',' + p + ')">' + icon +
-        '<span class="pos-info">' + name + '<span class="pos-meta">Next up</span></span>' +
-        '<span class="pos-enter">Enter</span></button></div>';
+    // ---- NORMAL TALLYING FLOW (your existing code) ----
+    var statuses = STATUSES[code] || {};
+    var done = countSubmitted(code);
+    var formsMissing = POSITIONS.filter(p => isSubmitted(statuses, p) && !hasForm(code, p)).length;
+    var nextPos = SUBMISSION_OPEN ? POSITIONS.find(p => !isSubmitted(statuses, p)) : null;
+
+    document.getElementById('posCount').textContent = done + ' of ' + POSITIONS.length;
+    var tag = document.getElementById('posFormTag');
+    if (formsMissing) {
+        tag.textContent = formsMissing + (formsMissing === 1 ? ' form missing' : ' forms missing');
+        tag.style.display = '';
+    } else if (done === POSITIONS.length) {
+        tag.textContent = 'Complete';
+        tag.style.display = '';
+    } else {
+        tag.style.display = 'none';
     }
+    document.getElementById('posSegBar').innerHTML = POSITIONS.map(p =>
+        '<span class="' + (isSubmitted(statuses, p) ? 'done' : (p === nextPos ? 'next' : '')) + '"></span>').join('');
 
-    return '<div class="pos-row is-todo">' +
-      '<button type="button" class="pos-main" onclick="goToEntry(' + c + ',' + p + ')">' + icon +
-      '<span class="pos-info">' + name + '<span class="pos-meta">Not entered yet</span></span>' +
-      '<span class="pos-end"><i class="fas fa-chevron-right"></i></span></button></div>';
-  }).join('');
+    document.getElementById('positionList').innerHTML = POSITIONS.map(pos => {
+        var hit = statuses[pos] || { status: 'pending' };
+        var submitted = hit.status === 'submitted';
+        var icon = '<span class="pos-icon"><i class="fas ' + (POSITION_ICONS[pos] || 'fa-user') + '"></i></span>';
+        var name = '<span class="pos-name">' + esc(pos) + '</span>';
+        var c = jsArg(code), p = jsArg(pos);
 
-  showScreen('screenPositions');
+        if (submitted) {
+            var formOk = hasForm(code, pos);
+            var meta = hit.pending ? 'Saved on phone · waiting to sync' : (formOk ? 'Submitted · form attached' : 'Submitted · form missing');
+            if (formOk) {
+                return '<div class="pos-row is-done">' +
+                    '<button type="button" class="pos-main" onclick="goToReadonly(' + c + ',' + p + ')">' + icon +
+                    '<span class="pos-info">' + name + '<span class="pos-meta">' + meta + '</span></span>' +
+                    '<span class="pos-check" aria-label="Complete"><i class="fas fa-check"></i></span></button></div>';
+            }
+            return '<div class="pos-row is-form">' +
+                '<button type="button" class="pos-main" onclick="goToReadonly(' + c + ',' + p + ')">' + icon +
+                '<span class="pos-info">' + name + '<span class="pos-meta">' + meta + '</span></span></button>' +
+                '<button type="button" class="pos-attach" onclick="openUploadModal(' + c + ',' + p + ')"><i class="fas fa-camera"></i> Attach</button></div>';
+        }
+
+        if (!SUBMISSION_OPEN) {
+            return '<div class="pos-row is-locked">' +
+                '<button type="button" class="pos-main" onclick="toast(\'Submission is closed.\', \'error\')">' + icon +
+                '<span class="pos-info">' + name + '<span class="pos-meta">Submission closed</span></span>' +
+                '<span class="pos-end"><i class="fas fa-lock"></i></span></button></div>';
+        }
+
+        if (pos === nextPos) {
+            return '<div class="pos-row is-next">' +
+                '<button type="button" class="pos-main" onclick="goToEntry(' + c + ',' + p + ')">' + icon +
+                '<span class="pos-info">' + name + '<span class="pos-meta">Next up</span></span>' +
+                '<span class="pos-enter">Enter</span></button></div>';
+        }
+
+        return '<div class="pos-row is-todo">' +
+            '<button type="button" class="pos-main" onclick="goToEntry(' + c + ',' + p + ')">' + icon +
+            '<span class="pos-info">' + name + '<span class="pos-meta">Not entered yet</span></span>' +
+            '<span class="pos-end"><i class="fas fa-chevron-right"></i></span></div>';
+    }).join('');
+
+    showScreen('screenPositions');
 }
 
 // ================================================================
@@ -2989,7 +3232,140 @@ function acceptTerms() {
 // Call this inside your init() function right after USER = profile;
 // OR call it at the very end of your script before init();
 checkTermsAcceptance();
+  // ================================================================
+// VERIFICATION — Agent Portal Functions
+// ================================================================
+
+async function openStreamRegister() {
+    const confirmed = await thConfirm({
+        title: 'Open Voter Register?',
+        message: 'This will start the verification phase. You will not be able to count until you close the register.',
+        confirmText: 'Open Register',
+        tone: 'info'
+    });
+    if (!confirmed) return;
+
+    const { error } = await db.rpc('toggle_stream_register', { 
+        p_stream_code: currentStream.code, 
+        p_action: 'open' 
+    });
+    if (error) { toast('Failed to open register: ' + error.message, 'error'); return; }
+    
+    toast('Voter register opened. Verification phase active.', 'success');
+    goToPositions(currentStream.code);
+}
+
+async function closeStreamRegister() {
+    const confirmed = await thConfirm({
+        title: 'Close Voter Register?',
+        message: 'No more voters can be verified after this point. Only counting will be allowed.',
+        confirmText: 'Yes, Close & Count',
+        tone: 'danger'
+    });
+    if (!confirmed) return;
+
+    const { error } = await db.rpc('toggle_stream_register', { 
+        p_stream_code: currentStream.code, 
+        p_action: 'close' 
+    });
+    if (error) { toast('Failed to close register: ' + error.message, 'error'); return; }
+    
+    toast('Register closed. You may now enter results.', 'success');
+    goToPositions(currentStream.code);
+}
+
+async function verifyVoter() {
+    const input = document.getElementById('voterIdInput');
+    if (!input) return;
+    const id = input.value.trim().replace(/\s/g, '');
+    if (!id) return;
+
+    const btn = document.getElementById('verifyBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Verifying...';
+
+    const streamCode = currentStream.code;
+    const resultEl = document.getElementById('verifyResult');
+    let cachedVoters = await offlineStore.getItem('cached_voters_' + streamCode) || [];
+    const voter = cachedVoters.find(v => v.id_number === id);
+
+    let state, title, name, sub;
+
+    if (!voter) {
+        state = 'danger';
+        title = 'Not Registered';
+        name = '';
+        sub = 'This ID is not registered in this stream. Turn the voter away.';
+    } else if (voter.has_voted) {
+        state = 'warning';
+        title = 'Already Voted';
+        name = voter.voter_name;
+        sub = 'This voter has already been verified. Do not give them a ballot.';
+    } else {
+        // Mark as voted
+        voter.has_voted = true;
+        await offlineStore.setItem('cached_voters_' + streamCode, cachedVoters);
+        
+        if (!navigator.onLine) {
+            await offlineStore.setItem('sync_voter_' + id, { id: id, stream: streamCode });
+        } else {
+            await db.rpc('verify_supporter_secure', { p_stream_code: streamCode, p_id_number: id });
+        }
+
+        state = 'success';
+        title = 'Verified';
+        name = voter.voter_name;
+        sub = 'Identity confirmed. You may now give this voter a ballot paper.';
+    }
+
+    // Update counter
+    const verifiedCount = cachedVoters.filter(v => v.has_voted).length;
+    const countEl = document.getElementById('v-count');
+    if (countEl) countEl.textContent = verifiedCount;
+
+    // Show result card
+    resultEl.innerHTML = `
+        <div class="result-card ${state}">
+            <div class="result-icon">
+                <i class="fas ${state === 'success' ? 'fa-check' : state === 'warning' ? 'fa-exclamation' : 'fa-times'}"></i>
+            </div>
+            <div class="result-title">${title}</div>
+            ${name ? `<div class="result-name">${name}</div>` : ''}
+            <div class="result-sub">${sub}</div>
+        </div>
+    `;
+    resultEl.classList.add('show');
+
+    // Reset
+    input.value = '';
+    input.focus();
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fas fa-search"></i> Verify Voter';
+
+    if (state !== 'success') {
+        setTimeout(() => resultEl.classList.remove('show'), 4000);
+    }
+}
+
+async function syncOfflineVoters() {
+    const keys = await offlineStore.keys();
+    const voterKeys = keys.filter(k => k.startsWith('sync_voter_'));
+    
+    for (const key of voterKeys) {
+        const voter = await offlineStore.getItem(key);
+        try {
+            const { error } = await db.rpc('verify_supporter_secure', { 
+                p_stream_code: voter.stream, 
+                p_id_number: voter.id 
+            });
+            if (!error) await offlineStore.removeItem(key);
+        } catch (e) {
+            console.warn("Failed to sync voter", voter.id);
+        }
+    }
+}
 // Start
+  
 init();
 </script>
 </body>
