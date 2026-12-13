@@ -2379,6 +2379,9 @@ body::after {
           <button class="btn btn-ghost btn-sm" onclick="openWarRoomReportModal()" style="color: var(--danger); border-color: rgba(196,69,58,0.3);">
             <i class="fas fa-file-pdf"></i> Generate Audit Report
           </button>
+              <button class="btn btn-ghost btn-sm" onclick="openTurnoutAuditModal()" style="color: var(--green-dark); border-color: rgba(165,207,131,0.3);">
+  <i class="fas fa-users"></i> Turnout Audit
+</button>
           <button class="btn btn-ghost btn-sm" onclick="loadAdminWarRoom(true)">
             <i class="fas fa-sync-alt"></i> Refresh
           </button>
@@ -2763,6 +2766,47 @@ body::after {
     </div>
   </div>
 </div> 
+
+  <!-- TURNOUT AUDIT MODAL -->
+<div class="modal-bg" id="turnoutAuditModal" onclick="if(event.target===this) closeTurnoutAuditModal()">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">Turnout Audit Report</div>
+        <div class="modal-sub">Generate a cryptographically signed turnout report for a centre.</div>
+      </div>
+      <button class="modal-close" onclick="closeTurnoutAuditModal()"><i class="fas fa-times"></i></button>
+    </div>
+
+    <div class="form-group">
+      <label>Constituency</label>
+      <select id="turnoutConst" onchange="updateTurnoutWards()" style="width:100%; padding:10px; border-radius:10px; border:1.5px solid var(--border-strong);">
+        <option value="">— Select Constituency —</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>Ward</label>
+      <select id="turnoutWard" onchange="updateTurnoutCentres()" style="width:100%; padding:10px; border-radius:10px; border:1.5px solid var(--border-strong);">
+        <option value="">— Select Ward —</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>Registration Centre</label>
+      <select id="turnoutCentre" style="width:100%; padding:10px; border-radius:10px; border:1.5px solid var(--border-strong);">
+        <option value="">— Select Centre —</option>
+      </select>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeTurnoutAuditModal()">Cancel</button>
+      <button class="btn btn-primary" id="turnoutGoBtn" onclick="generateTurnoutAuditPDF()">
+        <i class="fas fa-file-pdf"></i> Download Report
+      </button>
+    </div>
+  </div>
+</div>
   <!-- ============================================================
      WAR ROOM REPORT MODAL
 ============================================================ -->
@@ -9311,6 +9355,314 @@ async function uploadSupporterCsv() {
   } finally {
     btn.disabled = false;
     btn.innerHTML = '<i class="fas fa-upload"></i> Import Register';
+  }
+}
+  // ================================================================
+// TURNOUT AUDIT REPORT ENGINE
+// ================================================================
+
+function openTurnoutAuditModal() {
+  document.getElementById('turnoutAuditModal').classList.add('active');
+  
+  // Populate Constituencies
+  const constSel = document.getElementById('turnoutConst');
+  const consts = CONSTITUENCIES.filter(c => c.county_id === CURRENT_COUNTY);
+  constSel.innerHTML = '<option value="">— Select Constituency —</option>' + 
+    consts.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    
+  document.getElementById('turnoutWard').innerHTML = '<option value="">— Select Ward —</option>';
+  document.getElementById('turnoutCentre').innerHTML = '<option value="">— Select Centre —</option>';
+}
+
+function closeTurnoutAuditModal() {
+  document.getElementById('turnoutAuditModal').classList.remove('active');
+}
+
+function updateTurnoutWards() {
+  const constId = document.getElementById('turnoutConst').value;
+  const wardSel = document.getElementById('turnoutWard');
+  const centreSel = document.getElementById('turnoutCentre');
+  
+  centreSel.innerHTML = '<option value="">— Select Centre —</option>';
+  
+  if (!constId) { wardSel.innerHTML = '<option value="">— Select Ward —</option>'; return; }
+  
+  const wards = WARDS.filter(w => w.constituency_id === constId);
+  wardSel.innerHTML = '<option value="">— Select Ward —</option>' + 
+    wards.map(w => `<option value="${w.id}">${w.name}</option>`).join('');
+}
+
+function updateTurnoutCentres() {
+  const wardId = document.getElementById('turnoutWard').value;
+  const centreSel = document.getElementById('turnoutCentre');
+  
+  if (!wardId) { centreSel.innerHTML = '<option value="">— Select Centre —</option>'; return; }
+  
+  const centres = CENTRES.filter(c => c.ward_id === wardId);
+  centreSel.innerHTML = '<option value="">— Select Centre —</option>' + 
+    centres.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+}
+
+async function generateTurnoutAuditPDF() {
+  const centreId = document.getElementById('turnoutCentre').value;
+  const btn = document.getElementById('turnoutGoBtn');
+
+  if (!centreId) return toast('Please select a Registration Centre.', 'error');
+
+  thBtnLoad(btn, 'Generating…');
+
+  try {
+    // 1. Fetch Aggregated Data from RPC
+    const { data, error } = await db.rpc('get_turnout_audit_data', { p_centre_id: centreId });
+    if (error) throw new Error(error.message);
+    if (!data || !data.streams || data.streams.length === 0) throw new Error("No streams found for this centre.");
+
+    const centreName = data.centre.name;
+    const wardName = data.centre.ward;
+    const constName = data.centre.constituency;
+    const countyName = data.centre.county;
+
+    // 2. Register Snapshot for Verification
+    toast('Registering report for verification…', 'info');
+    const snapPayload = {
+      report_type: 'TURNOUT_AUDIT',
+      centre: centreName,
+      ward: wardName,
+      constituency: constName,
+      streams_count: data.streams.length,
+      total_registered: data.streams.reduce((s, x) => s + x.registered, 0),
+      total_verified: data.streams.reduce((s, x) => s + x.verified, 0)
+    };
+
+    const { data: snap, error: snapErr } = await db.rpc('create_report_snapshot', {
+      p_position: 'Turnout Audit',
+      p_scope: `${centreName} (${wardName} Ward)`,
+      p_payload: snapPayload
+    });
+
+    if (snapErr || !snap?.code) throw new Error('Could not register verification snapshot: ' + (snapErr?.message || 'No response'));
+
+    const verifyCode = snap.code;
+    const fingerprint = snap.fingerprint;
+    const fpShort = fingerprint ? (fingerprint.substring(0, 8) + '...' + fingerprint.substring(fingerprint.length - 8)) : 'N/A';
+    const verifyUrl = 'https://tallyhub.co.ke/verify.html?c=' + encodeURIComponent(verifyCode);
+    const timestamp = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+    // 3. PDF Generation
+    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    const pageW = 210, pageH = 297, marginL = 14, marginR = 14;
+    const GREEN = [165, 207, 131], GREEN_SOFT = [244, 249, 237], INK = [26, 26, 25], SLATE = [107, 124, 147], RED = [196, 69, 58];
+
+    // --- COVER PAGE ---
+    doc.setFillColor(...GREEN_SOFT); doc.rect(0, 0, pageW, pageH, 'F');
+    doc.setFillColor(...GREEN); doc.rect(0, 0, pageW, 12, 'F');
+    
+    doc.setFontSize(32); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
+    doc.text('TallyHub', pageW / 2, 45, { align: 'center' });
+    doc.setFontSize(14); doc.setFont('helvetica', 'normal'); doc.setTextColor(...SLATE);
+    doc.text('Secure Election Tally System', pageW / 2, 53, { align: 'center' });
+    
+    doc.setFontSize(16); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
+    doc.text('TURNOUT AUDIT REPORT', pageW / 2, 85, { align: 'center' });
+    doc.text('Kumbukumbu ya Mahudhurio', pageW / 2, 93, { align: 'center' });
+    
+    doc.setFontSize(22); doc.setTextColor(...GREEN);
+    doc.text(String(centreName).toUpperCase(), pageW / 2, 120, { align: 'center' });
+    doc.setFontSize(14); doc.setTextColor(...INK);
+    doc.text(`${wardName} Ward · ${constName} Constituency`, pageW / 2, 130, { align: 'center' });
+    
+    doc.setDrawColor(...GREEN); doc.setLineWidth(0.5);
+    doc.line(marginL + 20, 150, pageW - marginR - 20, 150);
+    
+    // Verification Details
+    doc.setFontSize(10); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
+    doc.text('Generated At:', pageW / 2 - 15, 165, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.text(timestamp, pageW / 2 - 10, 165);
+    doc.setFont('helvetica', 'bold'); doc.text('Verification Code:', pageW / 2 - 15, 172, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.text(verifyCode, pageW / 2 - 10, 172);
+    doc.setFont('helvetica', 'bold'); doc.text('Data Fingerprint:', pageW / 2 - 15, 179, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.text(fpShort, pageW / 2 - 10, 179);
+
+    // QR Code
+    const qrSize = 34, qrX = pageW / 2 - qrSize / 2, qrY = 195;
+    if (drawQrCode(doc, verifyUrl, qrX, qrY, qrSize)) {
+      doc.setFontSize(9); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
+      doc.text('Scan to verify this report', pageW / 2, qrY + qrSize + 8, { align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setTextColor(...SLATE);
+      doc.text('The original copy of this document can be downloaded and compared.', pageW / 2, qrY + qrSize + 18, { align: 'center' });
+    }
+
+    // --- PAGE 2: STREAM-BY-STREAM TURNOUT ---
+    doc.addPage(); let y = 25;
+    doc.setFillColor(...INK); doc.rect(marginL, y - 6, pageW - marginL - marginR, 8, 'F');
+    doc.setTextColor(255, 255, 255); doc.setFontSize(11); doc.setFont('helvetica', 'bold');
+    doc.text('STREAM-BY-STREAM TURNOUT', marginL + 3, y); y += 10;
+
+    let totalReg = 0, totalVer = 0;
+    const streamRows = data.streams.map(s => {
+      totalReg += s.registered;
+      totalVer += s.verified;
+      const pct = s.registered > 0 ? ((s.verified / s.registered) * 100).toFixed(1) + '%' : '0.0%';
+      return [
+        `STR ${String(s.stream_number).padStart(2, '0')}`,
+        s.registered.toLocaleString(),
+        s.verified.toLocaleString(),
+        pct
+      ];
+    });
+
+    const totalPct = totalReg > 0 ? ((totalVer / totalReg) * 100).toFixed(1) + '%' : '0.0%';
+    streamRows.push([
+      { content: 'CENTRE TOTAL', styles: { fontStyle: 'bold', fillColor: GREEN_SOFT } },
+      { content: totalReg.toLocaleString(), styles: { fontStyle: 'bold', fillColor: GREEN_SOFT } },
+      { content: totalVer.toLocaleString(), styles: { fontStyle: 'bold', fillColor: GREEN_SOFT } },
+      { content: totalPct, styles: { fontStyle: 'bold', fillColor: GREEN_SOFT } }
+    ]);
+
+    doc.autoTable({
+      startY: y,
+      head: [['Stream', 'Registered', 'Verified', 'Turnout']],
+      body: streamRows,
+      theme: 'grid',
+      styles: { font: 'helvetica', fontSize: 9, cellPadding: 3, textColor: INK },
+      headStyles: { fillColor: GREEN_SOFT, textColor: INK, fontStyle: 'bold', halign: 'center' },
+      columnStyles: { 0: { halign: 'left' }, 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right', fontStyle: 'bold' } },
+      margin: { left: marginL, right: marginR }
+    });
+
+    y = doc.lastAutoTable.finalY + 20;
+
+    // --- PAGE 3: PER-POSITION CAST OVERVIEW ---
+    if (y > 200) { doc.addPage(); y = 25; }
+    doc.setFillColor(...INK); doc.rect(marginL, y - 6, pageW - marginL - marginR, 8, 'F');
+    doc.setTextColor(255, 255, 255); doc.setFontSize(11); doc.setFont('helvetica', 'bold');
+    doc.text('PER-POSITION CAST OVERVIEW', marginL + 3, y); y += 10;
+
+    const positions = ['President', 'Governor', 'Senator', 'Women Rep', 'MP', 'MCA'];
+    const posRows = positions.map(pos => {
+      const posData = data.positions[pos] || { cast: 0, rejected: 0 };
+      const cast = Number(posData.cast) || 0;
+      const variance = cast - totalVer;
+      let status = 'Clean';
+      let statusColor = GREEN;
+      if (variance > 0) { status = '+ ' + variance + ' (ANOMALY)'; statusColor = RED; }
+      else if (variance < 0) { status = variance + ' (stray)'; statusColor = SLATE; }
+
+      return [
+        pos,
+        totalVer.toLocaleString(),
+        cast.toLocaleString(),
+        { content: status, styles: { textColor: statusColor, fontStyle: 'bold' } }
+      ];
+    });
+
+    doc.autoTable({
+      startY: y,
+      head: [['Race', 'Verified Turnout', 'Total Cast', 'Variance']],
+      body: posRows,
+      theme: 'grid',
+      styles: { font: 'helvetica', fontSize: 9, cellPadding: 3, textColor: INK },
+      headStyles: { fillColor: GREEN_SOFT, textColor: INK, fontStyle: 'bold', halign: 'center' },
+      columnStyles: { 0: { halign: 'left', fontStyle: 'bold' }, 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
+      margin: { left: marginL, right: marginR }
+    });
+
+    // --- PAGE 4+: OFFICIAL USE ---
+    doc.addPage(); y = 25;
+    doc.setFillColor(...INK); doc.rect(marginL, y - 6, pageW - marginL - marginR, 8, 'F');
+    doc.setTextColor(255, 255, 255); doc.setFontSize(11); doc.setFont('helvetica', 'bold');
+    doc.text('FOR OFFICIAL USE', marginL + 3, y); y += 10;
+
+    // Reference box
+    doc.setFillColor(...GREEN_SOFT);
+    doc.roundedRect(marginL, y, pageW - marginL - marginR, 24, 2, 2, 'F');
+    doc.setFontSize(8.5); doc.setTextColor(...SLATE); doc.setFont('helvetica', 'bold');
+    doc.text('Centre:', marginL + 5, y + 7); doc.text('Verification Code:', marginL + (pageW - marginL - marginR)/2 + 2, y + 7);
+    doc.text('Ward:', marginL + 5, y + 13); doc.text('Generated:', marginL + (pageW - marginL - marginR)/2 + 2, y + 13);
+    doc.text('Total Verified:', marginL + 5, y + 19); doc.text('Data Fingerprint:', marginL + (pageW - marginL - marginR)/2 + 2, y + 19);
+    
+    doc.setTextColor(...INK); doc.setFont('helvetica', 'normal');
+    doc.text(centreName, marginL + 25, y + 7); doc.text(verifyCode, marginL + (pageW - marginL - marginR)/2 + 33, y + 7);
+    doc.text(wardName, marginL + 25, y + 13); doc.text(timestamp, marginL + (pageW - marginL - marginR)/2 + 33, y + 13);
+    doc.text(totalVer.toLocaleString(), marginL + 25, y + 19); doc.text(fpShort, marginL + (pageW - marginL - marginR)/2 + 33, y + 19);
+    y += 32;
+
+    // Signature blocks
+    const signRows = [
+      ['Party Leader / Chairperson', '', '', ''],
+      ['Secretary General', '', '', ''],
+      ['Witness 1\n\nPosition: ____________________', '', '', ''],
+      ['Witness 2\n\nPosition: ____________________', '', '', '']
+    ];
+    doc.autoTable({
+      startY: y,
+      head: [['Position', 'Full Name', 'Signature', 'Date']],
+      body: signRows,
+      theme: 'grid',
+      styles: { font: 'helvetica', fontSize: 9, cellPadding: 3, textColor: INK, lineColor: [200, 200, 200], lineWidth: 0.2, minCellHeight: 20, valign: 'middle' },
+      headStyles: { fillColor: GREEN_SOFT, textColor: INK, fontStyle: 'bold', halign: 'center', minCellHeight: 8 },
+      margin: { left: marginL, right: marginR },
+      columnStyles: { 0: { cellWidth: 58, fontStyle: 'bold' }, 1: { cellWidth: 52 }, 2: { cellWidth: 42 }, 3: { cellWidth: pageW - marginL - marginR - 152 } }
+    });
+    y = doc.lastAutoTable.finalY + 12;
+
+    // Stamp box
+    const stampW = 78, stampH = 48;
+    const stampY = Math.max(y, pageH - 20 - stampH);
+    const stampX = pageW - marginR - stampW;
+    doc.setDrawColor(...SLATE); doc.setLineWidth(0.4);
+    doc.setLineDashPattern([2, 1.5], 0);
+    doc.roundedRect(stampX, stampY, stampW, stampH, 2, 2, 'S');
+    doc.setLineDashPattern([], 0);
+    doc.setFontSize(8.5); doc.setTextColor(...SLATE); doc.setFont('helvetica', 'bold');
+    doc.text('OFFICIAL PARTY STAMP', stampX + stampW / 2, stampY + 6, { align: 'center' });
+
+    // --- HEADERS & FOOTERS ---
+    const totalPages = doc.internal.getNumberOfPages();
+    for (let i = 2; i <= totalPages; i++) {
+      doc.setPage(i);
+      
+      // Watermark
+      doc.saveGraphicsState();
+      doc.setGState(new doc.GState({opacity: 0.05}));
+      doc.setFontSize(60); doc.setFont('helvetica', 'bold'); doc.setTextColor(...GREEN);
+      doc.text('TALLYHUB', pageW / 2, pageH / 2, { align: 'center', angle: 45 });
+      doc.restoreGraphicsState();
+
+      // Header
+      doc.setDrawColor(230, 230, 230); doc.setLineWidth(0.2);
+      doc.line(marginL, 12, pageW - marginR, 12);
+      doc.setFontSize(8); doc.setTextColor(150, 150, 150); doc.setFont('helvetica', 'normal');
+      doc.text('TallyHub Turnout Audit Report', marginL, 9);
+      doc.text(centreName, pageW - marginR, 9, { align: 'right' });
+
+      // Footer
+      doc.line(marginL, pageH - 12, pageW - marginR, pageH - 12);
+      doc.text('Generated: ' + timestamp, marginL, pageH - 7);
+      doc.text('Verify: ' + verifyCode, pageW / 2, pageH - 7, { align: 'center' });
+      doc.text('Page ' + i + ' of ' + totalPages, pageW - marginR, pageH - 7, { align: 'right' });
+    }
+
+    // 4. Upload PDF and Attach SHA-256
+    toast('Uploading verification copy…', 'info');
+    const pdfBlob = doc.output('blob');
+    const pdfSha = await sha256Hex(await pdfBlob.arrayBuffer());
+    
+    const { error: uploadError } = await db.storage.from('reports').upload(verifyCode + '.pdf', pdfBlob, { contentType: 'application/pdf', upsert: false });
+    if (!uploadError) {
+      await db.rpc('attach_report_pdf', { p_code: verifyCode, p_sha256: pdfSha });
+    }
+
+    const safeCentre = centreName.replace(/\s+/g, '');
+    doc.save(`TallyHub-Turnout-${safeCentre}-${verifyCode}.pdf`);
+    toast('Turnout Audit generated & secured', 'success');
+    closeTurnoutAuditModal();
+
+  } catch (err) {
+    console.error('[TURNOUT] FATAL:', err);
+    toast(err.message || 'Failed to generate report', 'error');
+  } finally {
+    thBtnDone(btn);
   }
 }
 </script>
