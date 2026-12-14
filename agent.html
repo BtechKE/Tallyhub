@@ -1296,6 +1296,7 @@ window.addEventListener('online', () => {
   syncOfflineData();
   prefetchOfflineData();
   syncOfflineVoters();
+  syncOfflineRegisters();
 });
 window.addEventListener('offline', () => {
   toast('You are offline. Results will be saved on this phone.', 'error');
@@ -1939,126 +1940,170 @@ function goToStreams() {
 }
 
 async function goToPositions(streamCode) {
-    if (streamCode) currentStream = STREAMS.find(s => s.code === streamCode);
-    if (!currentStream) { goToStreams(); return; }
+  if (streamCode) currentStream = STREAMS.find(s => s.code === streamCode);
+  if (!currentStream) { goToStreams(); return; }
 
-    const code = currentStream.code;
-    const num = pad2(currentStream.streamNumber);
-    document.getElementById('posStreamName').textContent = 'Stream ' + num;
-    document.getElementById('posStreamCode').textContent = code + ' · ' + currentStream.centreName;
-    const posList = document.getElementById('positionList');
+  const code = currentStream.code;
+  const num = pad2(currentStream.streamNumber);
+  document.getElementById('posStreamName').textContent = 'Stream ' + num;
+  document.getElementById('posStreamCode').textContent = code + ' · ' + currentStream.centreName;
+  const posList = document.getElementById('positionList');
 
-    // ---- CHECK VERIFICATION GATE ----
-    let requiresVerification = false;
-    try {
-        const { data: county } = await db.from('counties')
-            .select('verify_supporters')
-            .eq('id', USER.county_id)
-            .single();
-        requiresVerification = county?.verify_supporters === true;
-    } catch (e) { console.warn('County check failed', e); }
+  // ================================================================
+  // 1. VERIFICATION GATE (if county has verify_supporters = true)
+  // ================================================================
+  let requiresVerification = false;
+  try {
+    const { data: county } = await db.from('counties')
+      .select('verify_supporters')
+      .eq('id', USER.county_id)
+      .single();
+    requiresVerification = county?.verify_supporters === true;
+  } catch (e) { console.warn('County check failed', e); }
 
-    if (requiresVerification) {
+  if (requiresVerification) {
+    // ---- Check LOCAL state first (so offline close works) ----
+    const localOpen = await offlineStore.getItem('local_open_' + code);
+    const localClose = await offlineStore.getItem('local_close_' + code);
+
+    let openedAt = localOpen;
+    let closedAt = localClose;
+
+    // ---- Fall back to server state if no local state exists ----
+    if (!openedAt && !closedAt) {
+      try {
         const { data: session } = await db.from('streams')
-            .select('register_opened_at, register_closed_at')
-            .eq('code', code)
-            .single();
-
-        // STATE 1: Register NOT opened yet
-         if (!session?.register_opened_at) {
-        posList.innerHTML = document.getElementById('tpl-gate-open').innerHTML;
-        setHeroLabels('gate');
-        document.getElementById('posFormTag').style.display = 'none';
-        document.getElementById('posSegBar').innerHTML = '';
-        showScreen('screenPositions');
-        return;
+          .select('register_opened_at, register_closed_at')
+          .eq('code', code)
+          .single();
+        openedAt = session?.register_opened_at;
+        closedAt = session?.register_closed_at;
+      } catch (e) { console.warn('Server session check failed', e); }
     }
 
-        // STATE 2: Register opened, not closed → Verification mode
-         if (session.register_opened_at && !session.register_closed_at) {
-        posList.innerHTML = document.getElementById('tpl-verify').innerHTML;
-        
-        const voters = await offlineStore.getItem('cached_voters_' + code) || [];
-        const verifiedCount = voters.filter(v => v.has_voted).length;
-        document.getElementById('v-count').textContent = verifiedCount;
-        document.getElementById('v-total').textContent = voters.length;
-        
-        setHeroLabels('verify', { verified: verifiedCount, registered: voters.length });
-        document.getElementById('posFormTag').style.display = 'none';
-        document.getElementById('posSegBar').innerHTML = '';
-        showScreen('screenPositions');
-        
-        setTimeout(() => document.getElementById('voterIdInput')?.focus(), 300);
-        return;
-    }
-        // STATE 3: Register closed → Fall through to tallying
+    // ---- STATE 1: Register NOT opened → gate screen ----
+    if (!openedAt) {
+      posList.innerHTML = document.getElementById('tpl-gate-open').innerHTML;
+      setHeroLabels('gate');
+      document.getElementById('posFormTag').style.display = 'none';
+      document.getElementById('posSegBar').innerHTML = '';
+      showScreen('screenPositions');
+      return;
     }
 
-    // ---- NORMAL TALLYING FLOW (your existing code) ----
-    var statuses = STATUSES[code] || {};
-    var done = countSubmitted(code);
-    var formsMissing = POSITIONS.filter(p => isSubmitted(statuses, p) && !hasForm(code, p)).length;
-    var nextPos = SUBMISSION_OPEN ? POSITIONS.find(p => !isSubmitted(statuses, p)) : null;
+    // ---- STATE 2: Opened, not closed → verification screen ----
+    if (openedAt && !closedAt) {
+      posList.innerHTML = document.getElementById('tpl-verify').innerHTML;
 
-    setHeroLabels('tally', { done: done, total: POSITIONS.length });
-    var tag = document.getElementById('posFormTag');
-    if (formsMissing) {
-        tag.textContent = formsMissing + (formsMissing === 1 ? ' form missing' : ' forms missing');
-        tag.style.display = '';
-    } else if (done === POSITIONS.length) {
-        tag.textContent = 'Complete';
-        tag.style.display = '';
-    } else {
-        tag.style.display = 'none';
+      const voters = await offlineStore.getItem('cached_voters_' + code) || [];
+      const verifiedCount = voters.filter(v => v.has_voted).length;
+
+      document.getElementById('v-count').textContent = verifiedCount;
+      document.getElementById('v-total').textContent = voters.length;
+
+      setHeroLabels('verify', { verified: verifiedCount, registered: voters.length });
+      document.getElementById('posFormTag').style.display = 'none';
+      document.getElementById('posSegBar').innerHTML = '';
+      showScreen('screenPositions');
+
+      setTimeout(() => document.getElementById('voterIdInput')?.focus(), 300);
+      return;
     }
-    document.getElementById('posSegBar').innerHTML = POSITIONS.map(p =>
-        '<span class="' + (isSubmitted(statuses, p) ? 'done' : (p === nextPos ? 'next' : '')) + '"></span>').join('');
 
-    document.getElementById('positionList').innerHTML = POSITIONS.map(pos => {
-        var hit = statuses[pos] || { status: 'pending' };
-        var submitted = hit.status === 'submitted';
-        var icon = '<span class="pos-icon"><i class="fas ' + (POSITION_ICONS[pos] || 'fa-user') + '"></i></span>';
-        var name = '<span class="pos-name">' + esc(pos) + '</span>';
-        var c = jsArg(code), p = jsArg(pos);
+    // ---- STATE 3: Register closed → fall through to tally ----
+  }
 
-        if (submitted) {
-            var formOk = hasForm(code, pos);
-            var meta = hit.pending ? 'Saved on phone · waiting to sync' : (formOk ? 'Submitted · form attached' : 'Submitted · form missing');
-            if (formOk) {
-                return '<div class="pos-row is-done">' +
-                    '<button type="button" class="pos-main" onclick="goToReadonly(' + c + ',' + p + ')">' + icon +
-                    '<span class="pos-info">' + name + '<span class="pos-meta">' + meta + '</span></span>' +
-                    '<span class="pos-check" aria-label="Complete"><i class="fas fa-check"></i></span></button></div>';
-            }
-            return '<div class="pos-row is-form">' +
-                '<button type="button" class="pos-main" onclick="goToReadonly(' + c + ',' + p + ')">' + icon +
-                '<span class="pos-info">' + name + '<span class="pos-meta">' + meta + '</span></span></button>' +
-                '<button type="button" class="pos-attach" onclick="openUploadModal(' + c + ',' + p + ')"><i class="fas fa-camera"></i> Attach</button></div>';
-        }
+  // ================================================================
+  // 2. TALLY SCREEN
+  // ================================================================
+  var statuses = STATUSES[code] || {};
+  var done = countSubmitted(code);
 
-        if (!SUBMISSION_OPEN) {
-            return '<div class="pos-row is-locked">' +
-                '<button type="button" class="pos-main" onclick="toast(\'Submission is closed.\', \'error\')">' + icon +
-                '<span class="pos-info">' + name + '<span class="pos-meta">Submission closed</span></span>' +
-                '<span class="pos-end"><i class="fas fa-lock"></i></span></button></div>';
-        }
+  // Active positions exclude locked (Direct Ticket) seats
+  var activePositions = POSITIONS.filter(p => !LOCKED_POSITIONS.includes(p));
 
-        if (pos === nextPos) {
-            return '<div class="pos-row is-next">' +
-                '<button type="button" class="pos-main" onclick="goToEntry(' + c + ',' + p + ')">' + icon +
-                '<span class="pos-info">' + name + '<span class="pos-meta">Next up</span></span>' +
-                '<span class="pos-enter">Enter</span></button></div>';
-        }
+  var formsMissing = activePositions.filter(p => isSubmitted(statuses, p) && !hasForm(code, p)).length;
+  var nextPos = SUBMISSION_OPEN ? activePositions.find(p => !isSubmitted(statuses, p)) : null;
 
-        return '<div class="pos-row is-todo">' +
-            '<button type="button" class="pos-main" onclick="goToEntry(' + c + ',' + p + ')">' + icon +
-            '<span class="pos-info">' + name + '<span class="pos-meta">Not entered yet</span></span>' +
-            '<span class="pos-end"><i class="fas fa-chevron-right"></i></span></div>';
-    }).join('');
+  // Update the hero (label + counter + section title)
+  setHeroLabels('tally', { done: done, total: activePositions.length });
 
-    showScreen('screenPositions');
+  var tag = document.getElementById('posFormTag');
+  if (formsMissing) {
+    tag.textContent = formsMissing + (formsMissing === 1 ? ' form missing' : ' forms missing');
+    tag.style.display = '';
+  } else if (activePositions.length > 0 && done === activePositions.length) {
+    tag.textContent = 'Complete';
+    tag.style.display = '';
+  } else {
+    tag.style.display = 'none';
+  }
+
+  document.getElementById('posSegBar').innerHTML = activePositions.map(p =>
+    '<span class="' + (isSubmitted(statuses, p) ? 'done' : (p === nextPos ? 'next' : '')) + '"></span>'
+  ).join('');
+
+  document.getElementById('positionList').innerHTML = POSITIONS.map(pos => {
+    var hit = statuses[pos] || { status: 'pending' };
+    var submitted = hit.status === 'submitted';
+    var icon = '<span class="pos-icon"><i class="fas ' + (POSITION_ICONS[pos] || 'fa-user') + '"></i></span>';
+    var name = '<span class="pos-name">' + esc(pos) + '</span>';
+    var c = jsArg(code), p = jsArg(pos);
+
+    // ---- LOCKED POSITION (Direct Ticket) ----
+    if (LOCKED_POSITIONS.includes(pos)) {
+      return '<div class="pos-row is-locked" style="background:var(--danger-soft); border-color:var(--danger); opacity:1;">' +
+        '<button type="button" class="pos-main" onclick="toast(\'Position Locked: This seat is unopposed.\', \'error\')">' + icon +
+        '<span class="pos-info">' + name +
+          '<span class="pos-meta" style="color:var(--danger); font-weight:700;">Position Locked (Unopposed)</span>' +
+        '</span>' +
+        '<span class="pos-end" style="color:var(--danger); font-size:16px;"><i class="fas fa-lock"></i></span></button></div>';
+    }
+
+    // ---- SUBMITTED ----
+    if (submitted) {
+      var formOk = hasForm(code, pos);
+      var meta = hit.pending
+        ? 'Saved on phone · waiting to sync'
+        : (formOk ? 'Submitted · form attached' : 'Submitted · form missing');
+
+      if (formOk) {
+        return '<div class="pos-row is-done">' +
+          '<button type="button" class="pos-main" onclick="goToReadonly(' + c + ',' + p + ')">' + icon +
+          '<span class="pos-info">' + name + '<span class="pos-meta">' + meta + '</span></span>' +
+          '<span class="pos-check" aria-label="Complete"><i class="fas fa-check"></i></span></button></div>';
+      }
+      return '<div class="pos-row is-form">' +
+        '<button type="button" class="pos-main" onclick="goToReadonly(' + c + ',' + p + ')">' + icon +
+        '<span class="pos-info">' + name + '<span class="pos-meta">' + meta + '</span></span></button>' +
+        '<button type="button" class="pos-attach" onclick="openUploadModal(' + c + ',' + p + ')"><i class="fas fa-camera"></i> Attach</button></div>';
+    }
+
+    // ---- SUBMISSION CLOSED ----
+    if (!SUBMISSION_OPEN) {
+      return '<div class="pos-row is-locked">' +
+        '<button type="button" class="pos-main" onclick="toast(\'Submission is closed.\', \'error\')">' + icon +
+        '<span class="pos-info">' + name + '<span class="pos-meta">Submission closed</span></span>' +
+        '<span class="pos-end"><i class="fas fa-lock"></i></span></button></div>';
+    }
+
+    // ---- NEXT UP ----
+    if (pos === nextPos) {
+      return '<div class="pos-row is-next">' +
+        '<button type="button" class="pos-main" onclick="goToEntry(' + c + ',' + p + ')">' + icon +
+        '<span class="pos-info">' + name + '<span class="pos-meta">Next up</span></span>' +
+        '<span class="pos-enter">Enter</span></button></div>';
+    }
+
+    // ---- TODO ----
+    return '<div class="pos-row is-todo">' +
+      '<button type="button" class="pos-main" onclick="goToEntry(' + c + ',' + p + ')">' + icon +
+      '<span class="pos-info">' + name + '<span class="pos-meta">Not entered yet</span></span>' +
+      '<span class="pos-end"><i class="fas fa-chevron-right"></i></span></button></div>';
+  }).join('');
+
+  showScreen('screenPositions');
 }
-
 // ================================================================
 //  ENTRY FORM
 // ================================================================
@@ -3246,14 +3291,30 @@ async function openStreamRegister() {
     });
     if (!confirmed) return;
 
-    const { error } = await db.rpc('toggle_stream_register', { 
-        p_stream_code: currentStream.code, 
-        p_action: 'open' 
-    });
-    if (error) { toast('Failed to open register: ' + error.message, 'error'); return; }
-    
-    toast('Voter register opened. Verification phase active.', 'success');
-    goToPositions(currentStream.code);
+    const streamCode = currentStream.code;
+    const now = new Date().toISOString();
+
+    // Store locally — always
+    await offlineStore.setItem('local_open_' + streamCode, now);
+
+    // Try to sync to server (best-effort)
+    if (navigator.onLine) {
+        try {
+            const { error } = await db.rpc('toggle_stream_register', {
+                p_stream_code: streamCode, p_action: 'open'
+            });
+            if (error) throw error;
+            await offlineStore.removeItem('local_open_' + streamCode);
+            toast('Voter register opened and synced.', 'success');
+        } catch (e) {
+            console.warn('Open sync failed, keeping local:', e);
+            toast('Register opened locally. Will sync when online.', 'info');
+        }
+    } else {
+        toast('Register opened offline. Will sync when online.', 'info');
+    }
+
+    goToPositions(streamCode);
 }
 
 async function closeStreamRegister() {
@@ -3265,14 +3326,30 @@ async function closeStreamRegister() {
     });
     if (!confirmed) return;
 
-    const { error } = await db.rpc('toggle_stream_register', { 
-        p_stream_code: currentStream.code, 
-        p_action: 'close' 
-    });
-    if (error) { toast('Failed to close register: ' + error.message, 'error'); return; }
-    
-    toast('Register closed. You may now enter results.', 'success');
-    goToPositions(currentStream.code);
+    const streamCode = currentStream.code;
+    const now = new Date().toISOString();
+
+    // Store locally — always
+    await offlineStore.setItem('local_close_' + streamCode, now);
+
+    // Try to sync to server (best-effort)
+    if (navigator.onLine) {
+        try {
+            const { error } = await db.rpc('toggle_stream_register', {
+                p_stream_code: streamCode, p_action: 'close'
+            });
+            if (error) throw error;
+            await offlineStore.removeItem('local_close_' + streamCode);
+            toast('Register closed and synced.', 'success');
+        } catch (e) {
+            console.warn('Close sync failed, keeping local:', e);
+            toast('Register closed locally. Will sync when online.', 'info');
+        }
+    } else {
+        toast('Register closed offline. Will sync when online.', 'info');
+    }
+
+    goToPositions(streamCode);
 }
 
 async function verifyVoter() {
@@ -3371,7 +3448,26 @@ async function syncOfflineVoters() {
         }
     }
 }
+async function syncOfflineRegisters() {
+    const keys = await offlineStore.keys();
+    const registerKeys = keys.filter(k => k.startsWith('local_open_') || k.startsWith('local_close_'));
 
+    for (const key of registerKeys) {
+        const streamCode = key.replace('local_open_', '').replace('local_close_', '');
+        const action = key.startsWith('local_open_') ? 'open' : 'close';
+        try {
+            const { error } = await db.rpc('toggle_stream_register', {
+                p_stream_code: streamCode, p_action: action
+            });
+            if (!error) {
+                await offlineStore.removeItem(key);
+                console.log(`Synced ${action} for ${streamCode}`);
+            }
+        } catch (e) {
+            console.warn(`Failed to sync ${action} for ${streamCode}:`, e);
+        }
+    }
+}
 function setHeroLabels(state, data) {
   var posCount = document.getElementById('posCount');
   var posCountLabel = document.getElementById('posCountLabel');
