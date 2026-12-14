@@ -3372,7 +3372,7 @@ async function syncOfflineVoters() {
     }
 }
 
-  function setHeroLabels(state, data) {
+function setHeroLabels(state, data) {
   var posCount = document.getElementById('posCount');
   var posCountLabel = document.getElementById('posCountLabel');
   var posSectionTitle = document.getElementById('posSectionTitle');
@@ -3380,15 +3380,22 @@ async function syncOfflineVoters() {
   if (state === 'gate') {
     if (posCount) posCount.textContent = '—';
     if (posCountLabel) posCountLabel.textContent = 'register not opened';
-    if (posSectionTitle) posSectionTitle.textContent = 'Voter Register';
+    if (posSectionTitle) {
+      posSectionTitle.textContent = 'Voter Register';
+      posSectionTitle.style.display = '';
+    }
   } else if (state === 'verify') {
     if (posCount) posCount.textContent = (data.verified || 0) + ' / ' + (data.registered || 0);
     if (posCountLabel) posCountLabel.textContent = 'supporters verified';
-    if (posSectionTitle) posSectionTitle.textContent = 'Voter Verification';
+    // Hide section title — the card already has its own heading
+    if (posSectionTitle) posSectionTitle.style.display = 'none';
   } else if (state === 'tally') {
     if (posCount) posCount.textContent = (data.done || 0) + ' of ' + (data.total || 6);
     if (posCountLabel) posCountLabel.textContent = 'positions submitted';
-    if (posSectionTitle) posSectionTitle.textContent = 'Positions';
+    if (posSectionTitle) {
+      posSectionTitle.textContent = 'Positions';
+      posSectionTitle.style.display = '';
+    }
   }
 }
 // Start
