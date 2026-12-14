@@ -3299,7 +3299,8 @@ async function verifyVoter() {
     } else if (voter.has_voted) {
         state = 'warning';
         title = 'Already Voted';
-        name = voter.voter_name;
+        // Append gender for "Already Voted" as well
+        name = voter.voter_name + (voter.gender ? ' (' + voter.gender.toUpperCase() + ')' : '');
         sub = 'This voter has already been verified. Do not give them a ballot.';
     } else {
         // Mark as voted
@@ -3314,7 +3315,8 @@ async function verifyVoter() {
 
         state = 'success';
         title = 'Verified';
-        name = voter.voter_name;
+        // Append gender for Success
+        name = voter.voter_name + (voter.gender ? ' (' + voter.gender.toUpperCase() + ')' : '');
         sub = 'Identity confirmed. You may now give this voter a ballot paper.';
     }
 
@@ -3346,7 +3348,6 @@ async function verifyVoter() {
         setTimeout(() => resultEl.classList.remove('show'), 4000);
     }
 }
-
 async function syncOfflineVoters() {
     const keys = await offlineStore.keys();
     const voterKeys = keys.filter(k => k.startsWith('sync_voter_'));
