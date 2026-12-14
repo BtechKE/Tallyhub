@@ -9298,12 +9298,14 @@ async function uploadSupporterCsv() {
     
     if (lines.length < 2) throw new Error('CSV is empty.');
 
-    // Parse headers (case-insensitive)
+    // Parse headers
     const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/['"]/g, ''));
     const idxId = headers.indexOf('id_number');
     const idxName = headers.indexOf('voter_name');
     const idxPhone = headers.indexOf('phone_number');
     const idxStream = headers.indexOf('stream_code');
+    const idxGender = headers.indexOf('gender'); // NEW
+    const idxDob = headers.indexOf('dob');       // NEW
 
     if (idxId === -1 || idxStream === -1) {
       throw new Error('CSV must have "id_number" and "stream_code" headers.');
@@ -9317,7 +9319,9 @@ async function uploadSupporterCsv() {
         id_number: cols[idxId] || '',
         voter_name: idxName >= 0 ? (cols[idxName] || '') : '',
         phone_number: idxPhone >= 0 ? (cols[idxPhone] || '') : '',
-        stream_code: cols[idxStream] || ''
+        stream_code: cols[idxStream] || '',
+        gender: idxGender >= 0 ? (cols[idxGender] || '') : '', // NEW
+        dob: idxDob >= 0 ? (cols[idxDob] || '') : ''           // NEW
       });
     }
 
