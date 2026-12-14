@@ -932,7 +932,7 @@ button { cursor: pointer; }
         <div class="hero-count">
           <div style="display:flex; flex-direction:column; gap:2px;">
             <span class="hero-big" id="posCount">0 of 6</span>
-            <span class="hero-meta">positions submitted</span>
+            <span class="hero-meta" id="posCountLabel">positions submitted</span>
           </div>
           <span class="hero-tag" id="posFormTag" style="display:none;"></span>
         </div>
@@ -942,7 +942,7 @@ button { cursor: pointer; }
   </header>
   <main class="sheet">
     <div class="sheet-inner">
-      <h2 class="section-title" style="padding: 4px 4px 0;">Positions</h2>
+      <h2 class="section-title" id="posSectionTitle" style="padding: 4px 4px 0;">Positions</h2>
       <div class="pos-list" id="positionList"></div>
     </div>
   </main>
@@ -1965,31 +1965,32 @@ async function goToPositions(streamCode) {
             .single();
 
         // STATE 1: Register NOT opened yet
-        if (!session?.register_opened_at) {
-            posList.innerHTML = document.getElementById('tpl-gate-open').innerHTML;
-            document.getElementById('posCount').textContent = '—';
-            document.getElementById('posFormTag').style.display = 'none';
-            document.getElementById('posSegBar').innerHTML = '';
-            showScreen('screenPositions');
-            return;
-        }
+         if (!session?.register_opened_at) {
+        posList.innerHTML = document.getElementById('tpl-gate-open').innerHTML;
+        setHeroLabels('gate');
+        document.getElementById('posFormTag').style.display = 'none';
+        document.getElementById('posSegBar').innerHTML = '';
+        showScreen('screenPositions');
+        return;
+    }
 
         // STATE 2: Register opened, not closed → Verification mode
-        if (session.register_opened_at && !session.register_closed_at) {
-            posList.innerHTML = document.getElementById('tpl-verify').innerHTML;
-            
-            const voters = await offlineStore.getItem('cached_voters_' + code) || [];
-            document.getElementById('v-count').textContent = voters.filter(v => v.has_voted).length;
-            document.getElementById('v-total').textContent = voters.length;
-            
-            document.getElementById('posCount').textContent = 'Verifying';
-            document.getElementById('posFormTag').style.display = 'none';
-            document.getElementById('posSegBar').innerHTML = '';
-            showScreen('screenPositions');
-            
-            setTimeout(() => document.getElementById('voterIdInput')?.focus(), 300);
-            return;
-        }
+         if (session.register_opened_at && !session.register_closed_at) {
+        posList.innerHTML = document.getElementById('tpl-verify').innerHTML;
+        
+        const voters = await offlineStore.getItem('cached_voters_' + code) || [];
+        const verifiedCount = voters.filter(v => v.has_voted).length;
+        document.getElementById('v-count').textContent = verifiedCount;
+        document.getElementById('v-total').textContent = voters.length;
+        
+        setHeroLabels('verify', { verified: verifiedCount, registered: voters.length });
+        document.getElementById('posFormTag').style.display = 'none';
+        document.getElementById('posSegBar').innerHTML = '';
+        showScreen('screenPositions');
+        
+        setTimeout(() => document.getElementById('voterIdInput')?.focus(), 300);
+        return;
+    }
         // STATE 3: Register closed → Fall through to tallying
     }
 
@@ -1999,7 +2000,7 @@ async function goToPositions(streamCode) {
     var formsMissing = POSITIONS.filter(p => isSubmitted(statuses, p) && !hasForm(code, p)).length;
     var nextPos = SUBMISSION_OPEN ? POSITIONS.find(p => !isSubmitted(statuses, p)) : null;
 
-    document.getElementById('posCount').textContent = done + ' of ' + POSITIONS.length;
+    setHeroLabels('tally', { done: done, total: POSITIONS.length });
     var tag = document.getElementById('posFormTag');
     if (formsMissing) {
         tag.textContent = formsMissing + (formsMissing === 1 ? ' form missing' : ' forms missing');
@@ -3321,9 +3322,14 @@ async function verifyVoter() {
     }
 
     // Update counter
+       // Update counter in the card
     const verifiedCount = cachedVoters.filter(v => v.has_voted).length;
     const countEl = document.getElementById('v-count');
     if (countEl) countEl.textContent = verifiedCount;
+    
+    // Also update the hero count at the top
+    const heroCount = document.getElementById('posCount');
+    if (heroCount) heroCount.textContent = verifiedCount + ' / ' + cachedVoters.length;
 
     // Show result card
     resultEl.innerHTML = `
@@ -3364,6 +3370,26 @@ async function syncOfflineVoters() {
             console.warn("Failed to sync voter", voter.id);
         }
     }
+}
+
+  function setHeroLabels(state, data) {
+  var posCount = document.getElementById('posCount');
+  var posCountLabel = document.getElementById('posCountLabel');
+  var posSectionTitle = document.getElementById('posSectionTitle');
+  
+  if (state === 'gate') {
+    if (posCount) posCount.textContent = '—';
+    if (posCountLabel) posCountLabel.textContent = 'register not opened';
+    if (posSectionTitle) posSectionTitle.textContent = 'Voter Register';
+  } else if (state === 'verify') {
+    if (posCount) posCount.textContent = (data.verified || 0) + ' / ' + (data.registered || 0);
+    if (posCountLabel) posCountLabel.textContent = 'supporters verified';
+    if (posSectionTitle) posSectionTitle.textContent = 'Voter Verification';
+  } else if (state === 'tally') {
+    if (posCount) posCount.textContent = (data.done || 0) + ' of ' + (data.total || 6);
+    if (posCountLabel) posCountLabel.textContent = 'positions submitted';
+    if (posSectionTitle) posSectionTitle.textContent = 'Positions';
+  }
 }
 // Start
   
