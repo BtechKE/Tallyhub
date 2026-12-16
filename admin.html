@@ -8941,7 +8941,7 @@ async function generateReplacementLogPDF() {
     doc.text('KEY POINT / JAMBO MUHIMU', marginL + 5, y + 7);
     doc.setFont('helvetica', 'normal');
     doc.text('All replacements occurred within the permitted 3-hour window.', marginL + 5, y + 14);
-    doc.text('The agent who replaced the form is the same agent who uploaded the original.', marginL + 5, y + 20);
+    doc.text('The PO/DPO who replaced the form is the same PO/DPO who uploaded the original.', marginL + 5, y + 20);
     y += 35;
 
     const rows = enriched.map((h, i) => {
@@ -8951,7 +8951,7 @@ async function generateReplacementLogPDF() {
     });
 
     doc.autoTable({
-      startY: y, head: [['Ref', 'Stream / Centre', 'Agent', 'Original', 'Replaced', 'Gap']], body: rows,
+      startY: y, head: [['Ref', 'Stream / Centre', 'PO/DPO`', 'Original', 'Replaced', 'Gap']], body: rows,
       theme: 'grid', styles: { font: 'helvetica', fontSize: 8, cellPadding: 2, textColor: INK },
       headStyles: { fillColor: [244, 249, 237], textColor: INK, fontStyle: 'bold' },
       margin: { left: marginL, right: marginR }
@@ -9015,7 +9015,7 @@ async function generateReplacementLogPDF() {
       
       const gap = Math.round((new Date(h.replaced_at) - new Date(h.original_uploaded_at)) / 60000);
       doc.setFontSize(10); doc.setTextColor(...INK); doc.setFont('helvetica', 'bold');
-      doc.text(`Agent: ${h.uploaded_by}`, marginL, y);
+      doc.text(`Officer: ${h.uploaded_by}`, marginL, y);
       doc.text(`Within 3h window: ${gap < 180 ? 'YES' : 'NO'} (${gap} min)`, pageW - marginR, y, { align: 'right' });
     }
 
