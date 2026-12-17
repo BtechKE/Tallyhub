@@ -1245,35 +1245,45 @@ function getVisibleTrackerPositions() {
   });
 }
 function getEntityAtScope(item, drillLevel, targetLevel) {
+  if (!item) return null;
   if (drillLevel === targetLevel) return item;
 
-  if (drillLevel === 'ward' && targetLevel === 'constituency') {
-    return item.constituency_id ? { id: item.constituency_id } : null;
+  var findIn = function(list, id) {
+    return (list || []).find(function(x) { return x.id === id; }) || null;
+  };
+
+  // Derive the ward_id from any drill level
+  var wardId = null;
+  if (drillLevel === 'ward') wardId = item.id;
+  else if (drillLevel === 'centre') wardId = item.ward_id;
+  else if (drillLevel === 'stream') {
+    var cen = findIn(OVERVIEW.centres, item.centre_id);
+    wardId = cen ? cen.ward_id : null;
   }
-  if (drillLevel === 'ward' && targetLevel === 'county') {
-    if (!item.constituency_id) return null;
-    var c1 = (OVERVIEW.consts || []).find(c => c.id === item.constituency_id);
-    return c1 && c1.county_id ? { id: c1.county_id } : null;
+
+  // Derive the constituency_id from any drill level
+  var constId = null;
+  if (drillLevel === 'constituency') constId = item.id;
+  else if (drillLevel === 'ward') constId = item.constituency_id;
+  else if (wardId) {
+    var w = findIn(OVERVIEW.wards, wardId);
+    constId = w ? w.constituency_id : null;
   }
-  if (drillLevel === 'constituency' && targetLevel === 'county') {
-    return item.county_id ? { id: item.county_id } : null;
+
+  // Derive the county_id from any drill level
+  var countyId = null;
+  if (drillLevel === 'county') countyId = item.id;
+  else if ((drillLevel === 'constituency' || drillLevel === 'ward') && item.county_id) countyId = item.county_id;
+  else if (constId) {
+    var c = findIn(OVERVIEW.consts, constId);
+    countyId = c ? c.county_id : null;
   }
-  if (drillLevel === 'centre' && targetLevel === 'ward') {
-    return item.ward_id ? { id: item.ward_id } : null;
-  }
-  if (drillLevel === 'stream' && targetLevel === 'ward') {
-    var c2 = (OVERVIEW.centres || []).find(c => c.id === item.centre_id);
-    return c2 && c2.ward_id ? { id: c2.ward_id } : null;
-  }
-  if (drillLevel === 'stream' && targetLevel === 'constituency') {
-    var c3 = (OVERVIEW.centres || []).find(c => c.id === item.centre_id);
-    if (!c3) return null;
-    var w1 = (OVERVIEW.wards || []).find(w => w.id === c3.ward_id);
-    return w1 && w1.constituency_id ? { id: w1.constituency_id } : null;
-  }
+
+  if (targetLevel === 'ward') return wardId ? { id: wardId } : null;
+  if (targetLevel === 'constituency') return constId ? { id: constId } : null;
+  if (targetLevel === 'county') return countyId ? { id: countyId } : null;
   return null;
 }
-
 function isCardLocked(item, position, drillLevel) {
   var lockScope = POSITION_SCOPE[position];
   if (!lockScope) return false;
