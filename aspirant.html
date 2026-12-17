@@ -1137,7 +1137,80 @@ var lastRefreshAt = null;
 
 const POSITIONS = ['President', 'Governor', 'Senator', 'MP', 'Women Rep', 'MCA'];
 var POSITION_SHORT = { 'President': 'P', 'Governor': 'G', 'Senator': 'S', 'MP': 'M', 'Women Rep': 'W', 'MCA': 'C' };
+// ================================================================
+//  POSITION LOCK HELPERS — scope-aware
+// ================================================================
+var LOCKED_POSITIONS = [];
 
+var POSITION_SCOPE = {
+  'President': 'county',
+  'Governor': 'county',
+  'Senator': 'county',
+  'Women Rep': 'county',
+  'MP': 'constituency',
+  'MCA': 'ward'
+};
+
+function isPositionLocked(scopeId, position) {
+  if (!scopeId || !position) return false;
+  return LOCKED_POSITIONS.some(function(l) {
+    return l.scope_id === scopeId && l.position === position;
+  });
+}
+
+function isCurrentScopeLocked() {
+  if (!OVERVIEW) return false;
+  var pos = OVERVIEW.viewingPosition;
+  var lockScope = POSITION_SCOPE[pos];
+  if (!lockScope) return false;
+  if (SCOPE_MODE !== lockScope) return false;
+
+  var aspirantEntityId = null;
+  if (SCOPE_MODE === 'county') aspirantEntityId = USER.county;
+  else if (SCOPE_MODE === 'constituency') aspirantEntityId = USER.constituency;
+  else if (SCOPE_MODE === 'ward') aspirantEntityId = USER.ward;
+
+  return aspirantEntityId ? isPositionLocked(aspirantEntityId, pos) : false;
+}
+
+function getEntityAtScope(item, drillLevel, targetLevel) {
+  if (drillLevel === targetLevel) return item;
+
+  if (drillLevel === 'ward' && targetLevel === 'constituency') {
+    return item.constituency_id ? { id: item.constituency_id } : null;
+  }
+  if (drillLevel === 'ward' && targetLevel === 'county') {
+    if (!item.constituency_id) return null;
+    var c1 = (OVERVIEW.consts || []).find(c => c.id === item.constituency_id);
+    return c1 && c1.county_id ? { id: c1.county_id } : null;
+  }
+  if (drillLevel === 'constituency' && targetLevel === 'county') {
+    return item.county_id ? { id: item.county_id } : null;
+  }
+  if (drillLevel === 'centre' && targetLevel === 'ward') {
+    return item.ward_id ? { id: item.ward_id } : null;
+  }
+  if (drillLevel === 'stream' && targetLevel === 'ward') {
+    var c2 = (OVERVIEW.centres || []).find(c => c.id === item.centre_id);
+    return c2 && c2.ward_id ? { id: c2.ward_id } : null;
+  }
+  if (drillLevel === 'stream' && targetLevel === 'constituency') {
+    var c3 = (OVERVIEW.centres || []).find(c => c.id === item.centre_id);
+    if (!c3) return null;
+    var w1 = (OVERVIEW.wards || []).find(w => w.id === c3.ward_id);
+    return w1 && w1.constituency_id ? { id: w1.constituency_id } : null;
+  }
+  return null;
+}
+
+function isCardLocked(item, position, drillLevel) {
+  var lockScope = POSITION_SCOPE[position];
+  if (!lockScope) return false;
+  var entity = getEntityAtScope(item, drillLevel, lockScope);
+  if (!entity) return false;
+  var scopeId = entity.id || entity.code;
+  return isPositionLocked(scopeId, position);
+}
 // ================================================================
 //  INIT & AUTO REFRESH
 // ================================================================
@@ -1320,20 +1393,19 @@ function manualRefresh() {
 async function loadOverview(silent) {
   if (!silent) setPulse('loading');
   try {
-       // ================================================================
-    // NEW: FETCH ALL LOCKS RELEVANT TO THIS OFFICIAL
-    // ================================================================
-    const scopeIds = [USER.ward, USER.constituency, USER.county].filter(Boolean);
-    let lockQuery = db.from('position_locks').select('*').eq('is_locked', true);
-    
-    if (scopeIds.length > 0) {
-        lockQuery = lockQuery.in('scope_id', scopeIds);
-    } else if (SCOPE_MODE === 'national' && DRILL_COUNTY_ID) {
-        lockQuery = lockQuery.eq('scope_id', DRILL_COUNTY_ID);
+    try {
+      const { data: lockData, error: lockErr } = await db
+        .from('position_locks')
+        .select('scope_level, scope_id, position')
+        .eq('is_locked', true);
+      if (lockErr) throw lockErr;
+      LOCKED_POSITIONS = lockData || [];
+      console.log('[Aspirant] Position locks loaded:', LOCKED_POSITIONS.length);
+    } catch (e) {
+      console.warn('[Aspirant] Lock fetch failed:', e);
+      LOCKED_POSITIONS = [];
     }
-    
-    const { data: lockData } = await lockQuery;
-    LOCKED_POSITIONS = lockData || [];
+
     // --- 1. FETCH GEOGRAPHY TREE ---
     let constQuery = db.from('constituencies').select('*').order('id');
     if (SCOPE_MODE === 'constituency') constQuery = constQuery.eq('id', USER.constituency);
@@ -2042,6 +2114,12 @@ function renderHero() {
   if (!OVERVIEW) return;
   var el = document.getElementById('heroCard'); 
   var liveText = timeAgo(lastRefreshAt);
+    // Position locked at aspirant's own scope?
+  if (isCurrentScopeLocked()) {
+    el.className = 'hero other';
+    el.innerHTML = '<div class="hero-inner"><div class="empty" style="padding:20px 0;"><div class="empty-icon" style="color: var(--danger); background: var(--danger-soft);"><i class="fas fa-lock"></i></div><div class="empty-title" style="font-size: 20px; color: var(--danger); font-weight: 800;">Position Locked</div><div class="empty-sub" style="margin-top: 4px;">Direct Ticket — no tallying in this seat</div></div></div>';
+    return;
+  }
   
   // Capture old hero vote for the flash effect
   let oldHeroVote = -1;
@@ -2504,6 +2582,19 @@ function renderBoard() {
   if (!OVERVIEW) return;
   const el   = document.getElementById('board');
   const head = document.getElementById('boardSectionHead');
+    // Position locked at aspirant's own scope?
+  if (isCurrentScopeLocked()) {
+    if (head) head.style.display = '';
+    if (el) el.style.display = '';
+    var subLocked = document.getElementById('boardSub');
+    if (subLocked) subLocked.textContent = '';
+    el.innerHTML = '<div class="empty" style="padding: 40px 20px; background: #FFFFFF; border: 1px solid var(--danger-soft); border-radius: var(--radius);">' +
+      '<div class="empty-icon" style="color: var(--danger); background: var(--danger-soft);"><i class="fas fa-lock"></i></div>' +
+      '<div class="empty-title" style="font-size: 20px; color: var(--danger); font-weight: 800;">Position Locked</div>' +
+      '<div class="empty-sub" style="margin-top: 4px;">No results will be tallied for this seat.</div>' +
+      '</div>';
+    return;
+  }
 
   if (!isRaceScopeActive()) {
     if (head) head.style.display = '';
@@ -3500,6 +3591,19 @@ function renderDrillGrid() {
     if (showLeader === undefined) showLeader = true;
     if (!item) return '';
     var itemKey = item.id || item.code;
+         // Scope-aware position lock — only lock the card whose entity is locked at the current position
+    if (isCardLocked(item, OVERVIEW.viewingPosition, DRILL_LEVEL)) {
+      return '<div class="card" style="opacity: 0.65; cursor: not-allowed; border-left: 4px solid var(--danger); background: var(--danger-soft);">' +
+        '<div class="card-head">' +
+          '<div><div class="card-name">' + esc(item.name || item.code) + '</div><div class="card-sub">' + esc(typeLabel) + '</div></div>' +
+          '<span class="card-status" style="background: var(--danger); color: #fff; font-weight: 800; padding: 4px 10px; border-radius: 20px; font-size: 10px;"><i class="fas fa-lock"></i> LOCKED</span>' +
+        '</div>' +
+        '<div class="card-empty-body" style="min-height: 80px; display: flex; flex-direction: column; justify-content: center;">' +
+          '<div style="color: var(--danger); font-weight: 800; font-size: 13px;">Direct Ticket</div>' +
+          '<div style="font-size: 11px; color: var(--slate); margin-top: 4px;">No voting in this seat</div>' +
+        '</div>' +
+      '</div>';
+    }
     var votes = (showLeader && votesMap && votesMap[itemKey]) ? votesMap[itemKey] : {};
     
     // ================================================================
