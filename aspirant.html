@@ -1157,22 +1157,93 @@ function isPositionLocked(scopeId, position) {
     return l.scope_id === scopeId && l.position === position;
   });
 }
+// ================================================================
+//  Determine the entity ID to check for a lock, based on the
+//  position's natural scope. Uses drill state first, then falls
+//  back to the aspirant's own scope.
+//
+//  Key insight: an MCA aspirant (ward scope) viewing MP (constituency
+//  scope) must check MP lock at their OWN constituency. A county
+//  aspirant drilled into a constituency viewing MP must check at the
+//  drilled constituency, not their own county.
+// ================================================================
+function getRelevantScopeId(position) {
+  var naturalScope = POSITION_SCOPE[position];
+  if (!naturalScope) return null;
 
+  if (naturalScope === 'county') {
+    if (DRILL_COUNTY_ID) return DRILL_COUNTY_ID;
+    if (DRILL_CONST_ID && OVERVIEW && OVERVIEW.consts) {
+      var c1 = OVERVIEW.consts.find(function(x) { return x.id === DRILL_CONST_ID; });
+      if (c1 && c1.county_id) return c1.county_id;
+    }
+    if (DRILL_WARD && OVERVIEW && OVERVIEW.wards) {
+      var w1 = OVERVIEW.wards.find(function(x) { return x.id === DRILL_WARD; });
+      if (w1 && OVERVIEW.consts) {
+        var cn1 = OVERVIEW.consts.find(function(x) { return x.id === w1.constituency_id; });
+        if (cn1 && cn1.county_id) return cn1.county_id;
+      }
+    }
+    return USER.county || null;
+  }
+
+  if (naturalScope === 'constituency') {
+    if (DRILL_CONST_ID) return DRILL_CONST_ID;
+    if (DRILL_WARD && OVERVIEW && OVERVIEW.wards) {
+      var w2 = OVERVIEW.wards.find(function(x) { return x.id === DRILL_WARD; });
+      if (w2) return w2.constituency_id;
+    }
+    return USER.constituency || null;
+  }
+
+  if (naturalScope === 'ward') {
+    if (DRILL_WARD) return DRILL_WARD;
+    return USER.ward || null;
+  }
+
+  return null;
+}
 function isCurrentScopeLocked() {
   if (!OVERVIEW) return false;
   var pos = OVERVIEW.viewingPosition;
-  var lockScope = POSITION_SCOPE[pos];
-  if (!lockScope) return false;
-  if (SCOPE_MODE !== lockScope) return false;
+  var scopeId = getRelevantScopeId(pos);
+  if (!scopeId) return false;
+  return isPositionLocked(scopeId, pos);
+}
+// ================================================================
+//  TRACKER CONTEXT — derive ward/constituency/county from tracker
+//  drill state (falling back to aspirant's own scope)
+// ================================================================
+function getCurrentTrackerContext() {
+  var wardId = TRACKER_WARD || (SCOPE_MODE === 'ward' ? USER.ward : null);
+  var constId = TRACKER_CONST_ID || (SCOPE_MODE === 'constituency' ? USER.constituency : null);
+  var countyId = USER.county || null;
 
-  var aspirantEntityId = null;
-  if (SCOPE_MODE === 'county') aspirantEntityId = USER.county;
-  else if (SCOPE_MODE === 'constituency') aspirantEntityId = USER.constituency;
-  else if (SCOPE_MODE === 'ward') aspirantEntityId = USER.ward;
-
-  return aspirantEntityId ? isPositionLocked(aspirantEntityId, pos) : false;
+  // Derive constituency from ward if not known
+  if (wardId && !constId && OVERVIEW && OVERVIEW.wards) {
+    var w = OVERVIEW.wards.find(function(x) { return x.id === wardId; });
+    if (w && w.constituency_id) constId = w.constituency_id;
+  }
+  // Derive county from constituency if not known
+  if (constId && !countyId && OVERVIEW && OVERVIEW.consts) {
+    var c = OVERVIEW.consts.find(function(x) { return x.id === constId; });
+    if (c && c.county_id) countyId = c.county_id;
+  }
+  return { wardId: wardId, constId: constId, countyId: countyId };
 }
 
+// ================================================================
+//  PIPS VISIBILITY — filter out pips whose scope is locked for
+//  the current tracker context
+// ================================================================
+function getVisibleTrackerPositions() {
+  var ctx = getCurrentTrackerContext();
+  return POSITIONS.filter(function(pos) {
+    if (pos === 'MCA') return !isPositionLocked(ctx.wardId, 'MCA');
+    if (pos === 'MP') return !isPositionLocked(ctx.constId, 'MP');
+    return !isPositionLocked(ctx.countyId, pos); // Governor, Senator, Women Rep, President
+  });
+}
 function getEntityAtScope(item, drillLevel, targetLevel) {
   if (drillLevel === targetLevel) return item;
 
@@ -1654,8 +1725,15 @@ function renderTracker() {
 
   var tot = 0, comp = 0, last = null;
   if (TRACKER_LEVEL === 'stream') {
+    var visiblePositions = getVisibleTrackerPositions();
+    var activeCount = visiblePositions.length;
     TRACKER_STREAMS.forEach(function (s) {
-      tot++; if (s.isComplete) comp++;
+      tot++;
+      var completedCount = 0;
+      visiblePositions.forEach(function(pos) {
+        if (s.positionsDone.indexOf(pos) !== -1) completedCount++;
+      });
+      if (activeCount > 0 && completedCount >= activeCount) comp++;
       if (s.lastAt && (!last || new Date(s.lastAt) > new Date(last))) last = s.lastAt;
     });
   } else {
@@ -1763,14 +1841,28 @@ function renderTrackerAreaCard(r, level) {
 
 // One stream card with its six position pips
 function renderTrackerStreamCard(s) {
-  var cls = 'card'; if (s.isComplete) cls += ' leading'; else if (s.done === 0) cls += ' empty'; else cls += ' trailing';
+  var visiblePositions = getVisibleTrackerPositions();
+  var activeCount = visiblePositions.length;
+
+  // Count how many of the ACTIVE positions are done
+  var completedCount = 0;
+  visiblePositions.forEach(function(pos) {
+    if (s.positionsDone.indexOf(pos) !== -1) completedCount++;
+  });
+
+  var isComplete = activeCount > 0 && completedCount >= activeCount;
+
+  var cls = 'card';
+  if (isComplete) cls += ' leading';
+  else if (completedCount === 0) cls += ' empty';
+  else cls += ' trailing';
+
   var chip;
-  if (s.isComplete) chip = { cls: 'done', label: '<i class="fas fa-circle-check"></i> Complete' };
-  else if (s.done > 0) chip = { cls: 'partial', label: '<i class="fas fa-circle-half-stroke"></i> ' + s.done + '/' + s.total };
+  if (isComplete) chip = { cls: 'done', label: '<i class="fas fa-circle-check"></i> Complete' };
+  else if (completedCount > 0) chip = { cls: 'partial', label: '<i class="fas fa-circle-half-stroke"></i> ' + completedCount + '/' + activeCount };
   else chip = { cls: 'pending', label: '<i class="fas fa-circle"></i> Pending' };
 
-  var activePips = POSITIONS.filter(p => !LOCKED_POSITIONS.some(l => l.position === p));
-  var pipsHtml = activePips.map(function (pos) {
+  var pipsHtml = visiblePositions.map(function (pos) {
     var hit = s.positionsDone.indexOf(pos) !== -1;
     var short = POSITION_SHORT[pos] || pos.charAt(0);
     var tip = hit ? pos + ' · tap to view results' : pos + ' · not submitted yet';
@@ -1789,7 +1881,6 @@ function renderTrackerStreamCard(s) {
 
   return '<div class="' + cls + '"><div class="card-head"><div><div class="card-name">' + esc(s.label) + '</div><div class="card-sub">' + esc(s.code) + '</div></div><span class="card-status ' + chip.cls + '">' + chip.label + '</span></div><div class="pips">' + pipsHtml + '</div>' + lastHtml + '</div>';
 }
-
 // Tap a green pip → results sheet for that stream + position
 async function openTrackerPip(streamCode, position) {
   var sheetBg = document.getElementById('sheetBg');
