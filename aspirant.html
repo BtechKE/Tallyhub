@@ -3593,14 +3593,14 @@ function renderDrillGrid() {
     var itemKey = item.id || item.code;
          // Scope-aware position lock — only lock the card whose entity is locked at the current position
     if (isCardLocked(item, OVERVIEW.viewingPosition, DRILL_LEVEL)) {
-      return '<div class="card" style="opacity: 0.65; cursor: not-allowed; border-left: 4px solid var(--danger); background: var(--danger-soft);">' +
+      return '<div class="card" style="opacity: 0.85; cursor: not-allowed; border-left: 4px solid #E8B0A9; background: #FBEDEC;">' +
         '<div class="card-head">' +
           '<div><div class="card-name">' + esc(item.name || item.code) + '</div><div class="card-sub">' + esc(typeLabel) + '</div></div>' +
           '<span class="card-status" style="background: var(--danger); color: #fff; font-weight: 800; padding: 4px 10px; border-radius: 20px; font-size: 10px;"><i class="fas fa-lock"></i> LOCKED</span>' +
         '</div>' +
         '<div class="card-empty-body" style="min-height: 80px; display: flex; flex-direction: column; justify-content: center;">' +
           '<div style="color: var(--danger); font-weight: 800; font-size: 13px;">Direct Ticket</div>' +
-          '<div style="font-size: 11px; color: var(--slate); margin-top: 4px;">No voting in this seat</div>' +
+          '<div style="font-size: 11px; color: #8B5A54; margin-top: 4px;">No voting in this seat</div>' +
         '</div>' +
       '</div>';
     }
