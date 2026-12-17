@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tallyhub-v38';            // bump on every deploy
+const CACHE_NAME = 'tallyhub-v39';            // bump on every deploy
 const ASSETS = [
   './agent.html',
   './index.html',
