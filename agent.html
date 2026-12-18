@@ -1505,7 +1505,10 @@ async function init() {
   }
 
   USER = profile;
-
+if (USER.role === 'gatekeeper') {
+  window.location.href = 'gatekeeper.html';
+  return;
+}
   // --- 3. LOGIN GATE CHECK (Anti-Backdoor) ---
   try {
     if (navigator.onLine) {
