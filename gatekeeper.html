@@ -483,10 +483,9 @@ async function doLookup() {
     } else {
       // Not in county cache — try online cross-county lookup
       if (!navigator.onLine) {
-        showResult('neutral', 'OFFLINE', null, null, {
-          message: 'Not in this county\'s cache. Cannot check other counties while offline.',
-          refer: true
-        });
+       showResult('neutral', 'OFFLINE', null, null, {
+  message: 'Not in this county\'s System. Cannot check other counties while offline.'
+});
         logLookup(id, false, false, false, null, null, null);
       } else {
         btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Searching other counties…';
@@ -568,10 +567,6 @@ function showResult(tone, title, voter, streamMeta, opts) {
   if (opts.subdirective && !opts.directive) {
     html += '<div class="result-path" style="margin-top:8px; font-weight:600;">' + esc(opts.subdirective) + '</div>';
   }
-  if (opts.refer) {
-    html += '<button class="find-btn" style="margin-top:14px;background:var(--panel);color:#fff;" onclick="referVoter(\'' + esc(opts.id || '') + '\')">📝 Mark as Referred</button>';
-  }
-
   html += '</div>';
   document.getElementById('resultCard').innerHTML = html;
   document.getElementById('resultWrap').classList.add('show');
