@@ -238,6 +238,59 @@
       .hero-title { font-size: 22px; }
       .result-name { font-size: 19px; }
     }
+    /* ================================================================
+   MODAL — TallyHub shared look (matches admin/agent/aspirant)
+================================================================ */
+.th-modal-bg {
+  position: fixed; inset: 0; z-index: 10000; padding: 16px;
+  background: rgba(22, 24, 26, 0.55);
+  display: none; align-items: center; justify-content: center;
+  opacity: 0; transition: opacity 0.18s ease;
+}
+.th-modal-bg.active { display: flex; opacity: 1; }
+.th-modal {
+  background: var(--surface); width: 100%; max-width: 400px;
+  border-radius: 28px; padding: 24px 20px 20px;
+  max-height: calc(100dvh - 32px); overflow-y: auto;
+  box-shadow: var(--shadow-lg);
+  transform: scale(0.95);
+  transition: transform 0.22s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.th-modal-bg.active .th-modal { transform: scale(1); }
+.th-modal-icon {
+  width: 56px; height: 56px; border-radius: 18px; margin: 0 auto 14px;
+  display: flex; align-items: center; justify-content: center; font-size: 22px;
+  background: var(--green-soft); color: var(--green-deep);
+}
+.th-modal-icon.danger { background: var(--danger-bg); color: var(--danger); }
+.th-modal-icon.warn { background: var(--amber-bg); color: var(--amber); }
+.th-modal-icon.info { background: var(--green-soft); color: var(--green-deep); }
+.th-modal-title {
+  font-size: 18px; font-weight: 800; text-align: center;
+  letter-spacing: -0.01em; line-height: 1.3;
+}
+.th-modal-msg {
+  font-size: 14px; color: var(--muted); text-align: center;
+  line-height: 1.55; margin-top: 8px;
+}
+.th-modal-msg strong { color: var(--ink); font-weight: 700; }
+.th-modal-actions {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 10px; margin-top: 20px;
+}
+.th-modal-actions.single { grid-template-columns: 1fr; }
+.th-btn {
+  height: 52px; border-radius: 16px; border: none;
+  font-size: 15px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  font-family: inherit; cursor: pointer;
+}
+.th-btn-ghost {
+  background: var(--surface); color: var(--ink);
+  border: 1.5px solid var(--green-line);
+}
+.th-btn-primary { background: var(--blue-action); color: #FFFFFF; }
+.th-btn-danger { background: var(--danger); color: #FFFFFF; }
   </style>
 </head>
 <body>
@@ -255,7 +308,7 @@
           </div>
         </div>
         <div class="hero-right">
-          <button class="sync-pill is-synced" id="syncPill" onclick="manualResync()">
+          <button class="sync-pill is-synced" id="syncPill" onclick="manualRefresh()">
             <span class="sync-dot"></span><span id="syncText">Ready</span>
           </button>
           <button class="icon-btn" onclick="doLogout()" aria-label="Logout">
@@ -299,13 +352,7 @@
           <div id="resultCard"></div>
         </div>
 
-        <div class="recent" id="recentBox" style="display:none;">
-          <div class="recent-title">
-            <span>Recent lookups</span>
-            <span class="recent-count" id="recentCount"></span>
-          </div>
-          <div class="recent-list" id="recentList"></div>
-        </div>
+    
       </div>
     </div>
   </main>
@@ -325,9 +372,7 @@ const offlineStore = localforage.createInstance({ name: "TallyHubGatekeeper" });
 var USER = null;
 var CENTRE = null;
 var STREAM_DIR = {};       // { stream_code: {centre, centre_id, ward, constituency, county} }
-var VOTER_INDEX = null;    // Map(id_number -> {name, gender, stream_code})
-var RECENT = [];           // last 10 lookups in memory
-var CACHE_STREAM_PREFIX = ''; // e.g., "C-UJ3B7-"
+var VOTER_INDEX = null;    
 
 function toast(msg, type) {
   type = type || 'info';
@@ -342,7 +387,63 @@ function toast(msg, type) {
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
   return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
 }); }
+async function pendingLogCount() {
+  try {
+    const keys = await offlineStore.keys();
+    return keys.filter(k => k.startsWith('log_')).length;
+  } catch (e) { return 0; }
+}
 
+function thConfirm(opts) {
+  return new Promise(function (resolve) {
+    opts = opts || {};
+    var tone = opts.tone || 'warn';
+    var single = !!opts.alertOnly;
+    var iconMap = { warn: 'fa-exclamation-triangle', danger: 'fa-sign-out-alt', info: 'fa-info-circle' };
+    var icon = opts.icon || iconMap[tone] || 'fa-question-circle';
+    var confirmCls = tone === 'danger' ? 'th-btn-danger' : 'th-btn-primary';
+
+    var actions = single
+      ? '<button class="th-btn th-btn-primary" data-act="ok">' + esc(opts.confirmText || 'OK') + '</button>'
+      : '<button class="th-btn th-btn-ghost" data-act="cancel">' + esc(opts.cancelText || 'Cancel') + '</button>' +
+        '<button class="th-btn ' + confirmCls + '" data-act="ok">' + esc(opts.confirmText || 'Confirm') + '</button>';
+
+    var wrap = document.createElement('div');
+    wrap.className = 'th-modal-bg';
+    wrap.innerHTML =
+      '<div class="th-modal" role="dialog" aria-modal="true">' +
+        '<div class="th-modal-icon ' + tone + '"><i class="fas ' + icon + '"></i></div>' +
+        '<div class="th-modal-title">' + esc(opts.title || 'Confirm') + '</div>' +
+        (opts.message ? '<div class="th-modal-msg">' + opts.message + '</div>' : '') +
+        '<div class="th-modal-actions' + (single ? ' single' : '') + '">' + actions + '</div>' +
+      '</div>';
+
+    document.body.appendChild(wrap);
+    requestAnimationFrame(function () { wrap.classList.add('active'); });
+
+    var resolved = false;
+    function close(val) {
+      if (resolved) return;
+      resolved = true;
+      wrap.classList.remove('active');
+      setTimeout(function () { if (wrap.parentElement) wrap.remove(); }, 220);
+      document.removeEventListener('keydown', onKey);
+      resolve(val);
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') close(false);
+      else if (e.key === 'Enter') close(true);
+    }
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap) return close(false);
+      var act = e.target.closest('[data-act]');
+      if (!act) return;
+      close(act.dataset.act === 'ok');
+    });
+    document.addEventListener('keydown', onKey);
+    setTimeout(function () { var ok = wrap.querySelector('[data-act="ok"]'); if (ok) ok.focus(); }, 60);
+  });
+}
 // ================================================================
 //  INITIALISE
 // ================================================================
@@ -367,7 +468,7 @@ async function init() {
   setTimeout(() => document.getElementById('voterIdInput')?.focus(), 200);
 
   // 5. Background log sync every 5 min
-  setInterval(syncPendingLogs, 5 * 60 * 1000);
+  setInterval(syncPendingLogs, 30000);
   window.addEventListener('online', () => { updateSyncPill(); syncPendingLogs(); });
   window.addEventListener('offline', updateSyncPill);
   updateSyncPill();
@@ -461,19 +562,16 @@ async function doLookup() {
     var voter = VOTER_INDEX ? VOTER_INDEX.get(id) : null;
 
     if (voter) {
-      // Found in local county cache
       var streamMeta = STREAM_DIR[voter.stream_code] || {};
       var isThisCentre = streamMeta.centre_id === USER.centre_id;
 
       if (isThisCentre) {
-        // Same centre, different stream
         showResult('success', 'REGISTERED', voter, streamMeta, {
           directive: 'GO TO ' + formatStream(voter.stream_code),
           subdirective: 'in this centre'
         });
         logLookup(id, true, false, false, voter.stream_code, streamMeta.centre, streamMeta.county);
       } else {
-        // Same county, different centre
         showResult('warning', 'DIFFERENT CENTRE', voter, streamMeta, {
           directive: 'GO TO ' + formatStream(voter.stream_code),
           subdirective: streamMeta.centre + ' · ' + streamMeta.ward + ' Ward'
@@ -481,42 +579,13 @@ async function doLookup() {
         logLookup(id, false, true, false, voter.stream_code, streamMeta.centre, streamMeta.county);
       }
     } else {
-      // Not in county cache — try online cross-county lookup
-      if (!navigator.onLine) {
-       showResult('neutral', 'OFFLINE', null, null, {
-  message: 'Not in this county\'s System. Cannot check other counties while offline.'
-});
-        logLookup(id, false, false, false, null, null, null);
-      } else {
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Searching other counties…';
-        var { data, error } = await db.rpc('locate_supporter_anywhere', { p_id_number: id });
-        if (error) throw error;
-
-        if (data && data.found) {
-          showResult('blue', 'DIFFERENT COUNTY', {
-            name: data.voter_name, gender: data.gender
-          }, {
-            centre: data.centre, ward: data.ward,
-            constituency: data.constituency, county: data.county
-          }, {
-            directive: 'GO TO ' + formatStream(data.stream_code),
-            subdirective: data.centre + ' · ' + data.county + ' County'
-          });
-          logLookup(id, false, false, true, data.stream_code, data.centre, data.county);
-        } else {
-          showResult('danger', 'NOT REGISTERED', null, null, {
-            message: 'This ID is not in the party supporter register.',
-            subdirective: 'Cannot vote in this primary.'
-          });
-          logLookup(id, false, false, false, null, null, null);
-        }
-      }
+      // Not found in this county's register — stop here (no cross-county lookup)
+      showResult('danger', 'NOT REGISTERED', null, null, {
+        message: 'This ID is not in the party supporter register for this county.'
+      });
+      logLookup(id, false, false, false, null, null, null);
     }
 
-    // Add to recent
-    addRecentLookup(id, document.getElementById('resultCard').querySelector('.result-title').textContent.trim());
-
-    // Clear input for next voter
     input.value = '';
     input.focus();
   } catch (e) {
@@ -590,8 +659,13 @@ async function logLookup(id, foundHere, foundSame, foundOther, stream, centre, c
   } catch (e) { console.warn('Log failed:', e); }
 }
 
+var syncing = false;
+
 async function syncPendingLogs() {
-  if (!navigator.onLine) return;
+  if (syncing || !navigator.onLine) return;
+  syncing = true;
+  updateSyncPill();
+
   try {
     const keys = await offlineStore.keys();
     const logKeys = keys.filter(k => k.startsWith('log_'));
@@ -610,59 +684,85 @@ async function syncPendingLogs() {
         if (!error) await offlineStore.removeItem(k);
       } catch (e) { console.warn('Log sync failed:', e); }
     }
-    updateSyncPill();
   } catch (e) { console.warn(e); }
+  finally {
+    syncing = false;
+    updateSyncPill();
+  }
 }
 
 async function updateSyncPill() {
   var pill = document.getElementById('syncPill');
   var text = document.getElementById('syncText');
   if (!pill || !text) return;
+
+  if (!navigator.onLine) {
+    pill.className = 'sync-pill is-offline';
+    text.textContent = 'Offline';
+    return;
+  }
+  if (syncing) {
+    pill.className = 'sync-pill is-syncing';
+    text.textContent = 'Syncing…';
+    return;
+  }
+
   try {
     const keys = await offlineStore.keys();
     const pending = keys.filter(k => k.startsWith('log_')).length;
-    if (!navigator.onLine) { pill.className = 'sync-pill is-offline'; text.textContent = 'Offline'; }
-    else if (pending > 0) { pill.className = 'sync-pill is-pending'; text.textContent = pending + ' to sync'; }
-    else { pill.className = 'sync-pill is-synced'; text.textContent = 'Synced'; }
-  } catch (e) { pill.className = 'sync-pill is-synced'; text.textContent = 'Synced'; }
+    if (pending > 0) {
+      pill.className = 'sync-pill is-pending';
+      text.textContent = pending + ' to sync';
+    } else {
+      pill.className = 'sync-pill is-synced';
+      text.textContent = 'Synced';
+    }
+  } catch (e) {
+    pill.className = 'sync-pill is-synced';
+    text.textContent = 'Synced';
+  }
 }
-
-// ================================================================
-//  RECENT LOOKUPS
-// ================================================================
-function addRecentLookup(id, result) {
-  RECENT.unshift({ id: id, result: result, at: Date.now() });
-  RECENT = RECENT.slice(0, 10);
-  renderRecent();
-}
-
-function renderRecent() {
-  var box = document.getElementById('recentBox');
-  var list = document.getElementById('recentList');
-  var count = document.getElementById('recentCount');
-  if (!RECENT.length) { box.style.display = 'none'; return; }
-  box.style.display = 'flex';
-  count.textContent = RECENT.length + ' shown';
-  list.innerHTML = RECENT.map(function(r) {
-    var cls = r.result === 'REGISTERED' ? 'ok' : r.result === 'NOT REGISTERED' ? 'danger' : 'warn';
-    return '<div class="recent-item"><span class="recent-id">' + esc(r.id) + '</span><span class="recent-result ' + cls + '">' + esc(r.result) + '</span></div>';
-  }).join('');
-}
-
 // ================================================================
 //  RESYNC & LOGOUT
 // ================================================================
-async function manualResync() {
-  if (!navigator.onLine) { toast('Offline — cannot resync.', 'error'); return; }
-  toast('Refreshing voter cache…', 'info');
-  await offlineStore.removeItem('cache_' + USER.centre_id);
-  await loadOrFetchCache();
-  toast('Cache refreshed.', 'success');
+async function manualRefresh() {
+  var pill = document.getElementById('syncPill');
+  var text = document.getElementById('syncText');
+  if (!navigator.onLine) { toast('Offline — cannot sync.', 'error'); return; }
+
+  pill.className = 'sync-pill is-syncing';
+  text.textContent = 'Syncing…';
+
+  try { await syncPendingLogs(); }
+  catch (e) { console.warn('Sync failed:', e); }
+
+  updateSyncPill();
 }
 
 async function doLogout() {
-  if (!confirm('Sign out? You will need to log in again on this device.')) return;
-  try { await syncPendingLogs(); } catch (e) {}
+  const pending = await pendingLogCount();
+
+  // Try to flush first if online
+  if (pending > 0 && navigator.onLine) {
+    await syncPendingLogs();
+  }
+
+  const remaining = await pendingLogCount();
+  const message = remaining > 0
+    ? remaining + ' lookup' + (remaining === 1 ? '' : 's') + ' still waiting to sync. ' +
+      (navigator.onLine ? 'Could not sync now — check your connection.' : 'Offline — they will sync next time you log in.')
+    : 'You will need to log in again on this device.';
+
+  const ok = await thConfirm({
+    title: 'Sign out?',
+    message: message,
+    confirmText: 'Sign out',
+    cancelText: 'Stay',
+    tone: 'danger',
+    icon: 'fa-sign-out-alt'
+  });
+  if (!ok) return;
+
   await db.auth.signOut();
   window.location.href = 'index.html';
 }
