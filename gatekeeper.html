@@ -469,7 +469,17 @@ async function init() {
 
   // 5. Background log sync every 5 min
   setInterval(syncPendingLogs, 30000);
-  window.addEventListener('online', () => { updateSyncPill(); syncPendingLogs(); });
+ window.addEventListener('online', async () => {
+  updateSyncPill();
+  syncPendingLogs();
+  // Also refresh the register in case it changed while offline
+  try {
+    const cached = await offlineStore.getItem('cache_' + USER.centre_id);
+    if (cached && cached.centre) {
+      refreshCacheInBackground(cached);
+    }
+  } catch (e) { /* ignore */ }
+});
   window.addEventListener('offline', updateSyncPill);
   updateSyncPill();
 }
@@ -478,12 +488,8 @@ async function init() {
 //  CACHE LOADING
 // ================================================================
 async function loadOrFetchCache() {
-  document.getElementById('cacheLoaderText').textContent = 'Checking local cache…';
-  document.getElementById('cacheProgressFill').style.width = '30%';
-  document.getElementById('cacheProgressPct').textContent = '30%';
-
   try {
-    // Try IndexedDB first
+    // 1. Cache-first — show data instantly, no loader flash
     const cached = await offlineStore.getItem('cache_' + USER.centre_id);
     if (cached && cached.streams && cached.voters && cached.centre) {
       CENTRE = cached.centre;
@@ -491,31 +497,20 @@ async function loadOrFetchCache() {
       buildVoterIndex(cached.voters);
       applyCentreHeader();
       updateSyncPill();
+
+      // 2. If online, refresh in the background
+      if (navigator.onLine) {
+        refreshCacheInBackground(cached);
+      }
       return;
     }
 
-    // Not cached — fetch from server
+    // 3. No cache — blocking fetch with loader
     document.getElementById('cacheLoaderText').textContent = 'Downloading voter register for this county…';
     document.getElementById('cacheProgressFill').style.width = '60%';
     document.getElementById('cacheProgressPct').textContent = '60%';
+    await fetchCacheFromServer(true);
 
-    const { data, error } = await db.rpc('get_gatekeeper_cache', { p_centre_id: USER.centre_id });
-    if (error) throw error;
-    if (!data || !data.centre) throw new Error('Cache unavailable');
-
-    CENTRE = data.centre;
-    STREAM_DIR = data.streams || {};
-    buildVoterIndex(data.voters || {});
-
-    await offlineStore.setItem('cache_' + USER.centre_id, {
-      centre: CENTRE, streams: STREAM_DIR, voters: data.voters || {}, cached_at: Date.now()
-    });
-
-    applyCentreHeader();
-    document.getElementById('cacheProgressFill').style.width = '100%';
-    document.getElementById('cacheProgressPct').textContent = '100%';
-    toast('Cache ready — ' + (VOTER_INDEX ? VOTER_INDEX.size.toLocaleString() : 0) + ' voters loaded', 'success');
-    updateSyncPill();
   } catch (e) {
     console.error('Cache load failed:', e);
     toast('Could not load cache: ' + e.message, 'error');
@@ -523,6 +518,70 @@ async function loadOrFetchCache() {
   }
 }
 
+  async function fetchCacheFromServer(showSuccessToast) {
+  const { data, error } = await db.rpc('get_gatekeeper_cache', { p_centre_id: USER.centre_id });
+  if (error) throw error;
+  if (!data || !data.centre) throw new Error('Cache unavailable');
+
+  CENTRE = data.centre;
+  STREAM_DIR = data.streams || {};
+  buildVoterIndex(data.voters || {});
+
+  await offlineStore.setItem('cache_' + USER.centre_id, {
+    centre: CENTRE,
+    streams: STREAM_DIR,
+    voters: data.voters || {},
+    cached_at: Date.now()
+  });
+
+  applyCentreHeader();
+  document.getElementById('cacheProgressFill').style.width = '100%';
+  document.getElementById('cacheProgressPct').textContent = '100%';
+
+  if (showSuccessToast) {
+    toast('Cache ready — ' + (VOTER_INDEX ? VOTER_INDEX.size.toLocaleString() : 0) + ' voters loaded', 'success');
+  }
+  updateSyncPill();
+}
+
+  async function refreshCacheInBackground(previousCache) {
+  try {
+    const { data, error } = await db.rpc('get_gatekeeper_cache', { p_centre_id: USER.centre_id });
+    if (error) throw error;
+    if (!data || !data.centre) return;
+
+    // Compare counts to detect a real change (so we only toast when something moved)
+    const oldVoterCount  = Object.values(previousCache.voters || {}).reduce((s, a) => s + a.length, 0);
+    const newVoterCount  = Object.values(data.voters       || {}).reduce((s, a) => s + a.length, 0);
+    const oldStreamCount = Object.keys(previousCache.streams || {}).length;
+    const newStreamCount = Object.keys(data.streams       || {}).length;
+
+    const changed = (oldVoterCount !== newVoterCount) || (oldStreamCount !== newStreamCount);
+
+    // Swap the in-memory data + persist to IndexedDB
+    CENTRE = data.centre;
+    STREAM_DIR = data.streams || {};
+    buildVoterIndex(data.voters || {});
+
+    await offlineStore.setItem('cache_' + USER.centre_id, {
+      centre: CENTRE,
+      streams: STREAM_DIR,
+      voters: data.voters || {},
+      cached_at: Date.now()
+    });
+
+    applyCentreHeader();
+
+    if (changed) {
+      const delta = newVoterCount - oldVoterCount;
+      const deltaStr = (delta > 0 ? '+' : '') + delta.toLocaleString();
+      toast('Register updated — ' + (VOTER_INDEX ? VOTER_INDEX.size.toLocaleString() : 0) + ' voters loaded (' + deltaStr + ')', 'success');
+    }
+  } catch (e) {
+    // Silent fail — keep the cached data
+    console.warn('Background cache refresh failed (keeping cached data):', e);
+  }
+}
 function buildVoterIndex(votersByStream) {
   VOTER_INDEX = new Map();
   for (var streamCode in votersByStream) {
