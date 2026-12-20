@@ -140,9 +140,30 @@
       margin-bottom: 16px;
     }
     .result-path { font-size: 13px; line-height: 1.6; margin-bottom: 4px; }
-    .result-path .row { display: flex; justify-content: center; gap: 6px; }
-    .result-path .lbl { color: var(--muted); font-weight: 600; }
-    .result-path .val { color: var(--ink); font-weight: 700; }
+
+/* Label/value rows — shared grid so colons line up in one straight column */
+.result-path.with-rows {
+  display: inline-grid;
+  grid-template-columns: max-content auto;
+  column-gap: 8px;
+  row-gap: 1px;
+  text-align: left;
+  line-height: 1.75;
+  margin-left: auto;
+  margin-right: auto;
+}
+.result-path.with-rows .row { display: contents; }
+.result-path.with-rows .lbl {
+  color: var(--muted);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+.result-path.with-rows .val {
+  color: var(--ink);
+  font-weight: 700;
+  text-align: left;
+}
     .result-directive {
       margin-top: 16px; padding: 14px;
       border-radius: 14px; background: rgba(0,0,0,0.03);
@@ -676,7 +697,7 @@ function showResult(tone, title, voter, streamMeta, opts) {
   }
 
   if (streamMeta && opts.directive) {
-    html += '<div class="result-path">';
+  html += '<div class="result-path with-rows">';
     if (tone !== 'success') {
       html += '<div class="row"><span class="lbl">Centre:</span><span class="val">' + esc(streamMeta.centre) + '</span></div>';
       html += '<div class="row"><span class="lbl">Ward:</span><span class="val">' + esc(streamMeta.ward) + '</span></div>';
