@@ -920,6 +920,44 @@
     border-width: 2px !important;
   }
 }
+    /* ================================================================
+   TOPBAR SCOPE PILL — commanding dark mode
+================================================================ */
+.topbar [class*="scope"],
+.topbar [id*="scope"],
+.topbar .scope-pill,
+.topbar .scope-badge,
+.topbar .scope-chip {
+  background: #1A1A19 !important;          /* total dark — brand ink */
+  color: #FFFFFF !important;               /* white text */
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 999px !important;
+  padding: 8px 16px !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;             /* bold, stands out */
+  letter-spacing: 0.2px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 7px !important;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.28),
+    0 6px 14px -4px rgba(0, 0, 0, 0.35) !important; /* lifts off green topbar */
+  text-shadow: none !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+
+/* Lock icon — also white, slightly prominent */
+.topbar [class*="scope"] i,
+.topbar [id*="scope"] i,
+.topbar .scope-pill i,
+.topbar .scope-badge i,
+.topbar .scope-chip i {
+  color: #FFFFFF !important;
+  font-size: 13px !important;
+  opacity: 1 !important;
+}
 </style>
 </head>
 <body>
