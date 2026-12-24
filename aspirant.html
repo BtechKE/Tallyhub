@@ -4038,6 +4038,52 @@ document.addEventListener('error', function (e) {
   }
 }, true);
 
+/* ================================================================
+   FORCE DARK "LOCKED TO SCOPE" TOPBAR PILL
+   Targets any topbar element that contains a lock icon.
+================================================================ */
+(function fixScopePill() {
+  function apply() {
+    var topbar = document.querySelector('.topbar');
+    if (!topbar) return;
+
+    topbar.querySelectorAll('i').forEach(function (icon) {
+      var cls = icon.className || '';
+      if (cls.indexOf('fa-lock') === -1) return;   // only lock icons
+
+      var pill = icon.parentElement;
+      if (!pill || pill === topbar) return;
+
+      pill.style.setProperty('background', '#1A1A19', 'important');
+      pill.style.setProperty('color', '#FFFFFF', 'important');
+      pill.style.setProperty('border', '1px solid rgba(255,255,255,0.18)', 'important');
+      pill.style.setProperty('border-radius', '999px', 'important');
+      pill.style.setProperty('padding', '8px 16px', 'important');
+      pill.style.setProperty('font-size', '14px', 'important');
+      pill.style.setProperty('font-weight', '800', 'important');
+      pill.style.setProperty('letter-spacing', '0.2px', 'important');
+      pill.style.setProperty('display', 'inline-flex', 'important');
+      pill.style.setProperty('align-items', 'center', 'important');
+      pill.style.setProperty('justify-content', 'center', 'important');
+      pill.style.setProperty('gap', '7px', 'important');
+      pill.style.setProperty('line-height', '1.15', 'important');
+      pill.style.setProperty('white-space', 'nowrap', 'important');
+      pill.style.setProperty('box-shadow',
+        '0 2px 6px rgba(0,0,0,0.28), 0 6px 14px -4px rgba(0,0,0,0.35)', 'important');
+
+      icon.style.setProperty('color', '#FFFFFF', 'important');
+      icon.style.setProperty('opacity', '1', 'important');
+      icon.style.setProperty('font-size', '13px', 'important');
+    });
+  }
+
+  // Run now, after data renders, and keep watching for re-renders
+  apply();
+  setTimeout(apply, 400);
+  setTimeout(apply, 1500);
+  new MutationObserver(apply).observe(document.body, { childList: true, subtree: true });
+})();
+
 init();
 </script>
 </body>
