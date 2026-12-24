@@ -801,6 +801,38 @@
     padding: 28px 0 !important; /* Give the bigger numbers breathing room */
   }
 }
+    /* ================================================================
+   HERO CARD & AVATAR — LIFTED ELEVATION
+================================================================ */
+.hero.other {
+  border-color: rgba(26, 26, 25, 0.06) !important;
+  box-shadow:
+    0 1px 2px rgba(26, 26, 25, 0.05),
+    0 6px 12px -4px rgba(26, 26, 25, 0.08),
+    0 16px 26px -8px rgba(26, 26, 25, 0.14),
+    0 28px 42px -12px rgba(26, 26, 25, 0.24),
+    0 40px 58px -20px rgba(26, 26, 25, 0.30) !important;
+}
+
+/* Keep the dark hero card elevated too */
+.hero:not(.other) {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.25),
+    0 14px 24px -8px rgba(0, 0, 0, 0.35),
+    0 30px 48px -16px rgba(0, 0, 0, 0.50) !important;
+}
+
+/* Candidate avatar — crisp white ring + layered shadow so it lifts off the card */
+.hero .hero-avatar,
+.hero.other .hero-avatar {
+  border: 3px solid #FFFFFF !important;
+  background: #F2F5EF !important;
+  box-shadow:
+    0 0 0 1px rgba(26, 26, 25, 0.08),
+    0 3px 6px rgba(26, 26, 25, 0.10),
+    0 8px 16px -4px rgba(26, 26, 25, 0.18),
+    0 16px 28px -8px rgba(26, 26, 25, 0.30) !important;
+}
 </style>
 </head>
 <body>
