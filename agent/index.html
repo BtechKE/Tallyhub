@@ -1286,7 +1286,7 @@ async function fetchAll(makeQuery) {
 }
 // 1. Register Service Worker
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').then(() => {
+  navigator.serviceWorker.register('/sw.js').then(() => {
     console.log('Offline Service Worker Registered');
   });
 }
@@ -1478,7 +1478,7 @@ async function init() {
       alert('You are offline and no cached profile exists. Connect to the internet to log in first.');
       return;
     } else {
-      window.location.href = 'index.html';
+      window.location.href = '/';
       return;
     }
   }
@@ -1493,7 +1493,7 @@ async function init() {
         await offlineStore.setItem('cached_user_profile', profile);
       } else if (!cachedProfile) {
         alert('Agent profile not found in database!\n\nError: ' + JSON.stringify(error));
-        window.location.href = 'index.html';
+        window.location.href = '/';
         return;
       }
     } catch (e) { console.warn('Profile fetch failed, using cache', e); }
@@ -1507,7 +1507,7 @@ async function init() {
 
   USER = profile;
 if (USER.role === 'gatekeeper') {
-  window.location.href = 'gatekeeper.html';
+  window.location.href = '/gatekeeper/';
   return;
 }
   // --- 3. LOGIN GATE CHECK (Anti-Backdoor) ---
@@ -1522,7 +1522,7 @@ if (USER.role === 'gatekeeper') {
         // If the current time is before the set open time, kick them out
         if (Date.now() < openTime) {
           await db.auth.signOut();
-          window.location.href = 'index.html';
+          window.location.href = '/';
           return;
         }
       }
@@ -2678,7 +2678,7 @@ function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
   window.scrollTo(0, 0);
   if (!isPoppingState) {
-    history.pushState({ screen: id }, '', '#' + id);
+    history.pushState({ screen: id }, '');
   }
 }
 
@@ -3099,7 +3099,7 @@ async function forceLogout() {
   toast('Signed out after 20 minutes of inactivity.', 'error');
   setTimeout(async () => {
     await db.auth.signOut();
-    window.location.href = 'index.html';
+    window.location.href = '/';
   }, 2000);
 }
 
@@ -3137,7 +3137,7 @@ async function doLogout() {
   });
   if (ok) {
     await db.auth.signOut();
-    window.location.href = 'index.html';
+    window.location.href = '/';
   }
 }
 
