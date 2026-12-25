@@ -704,6 +704,45 @@
   }
   .rotator-item:first-child { opacity: 1; }
 }
+    /* ================================================================
+   LOGIN GATE — CLEAN CIRCULAR GAUGE (no boxy glow)
+================================================================ */
+
+/* 1. Remove the expanding pulse ring behind the lock icon */
+.gate-lock-icon::after {
+  content: none !important;
+  display: none !important;
+  animation: none !important;
+}
+
+/* 2. Remove the rectangular drop-shadow glow from the progress ring */
+.gate-ring .ring-progress {
+  filter: none !important;
+}
+
+/* 3. Clean subtle inner ring only — circular, no box feel */
+.gate-lock-icon {
+  box-shadow:
+    0 0 0 1px rgba(165, 207, 131, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04) !important;
+  background: rgba(165, 207, 131, 0.10) !important;
+}
+
+/* 4. Keep the outer SVG ring crisp and glowing softly via stroke only */
+.gate-ring .ring-bg {
+  stroke: rgba(255, 255, 255, 0.06) !important;
+}
+.gate-ring .ring-progress {
+  stroke: var(--primary) !important;
+}
+
+/* 5. Ensure the timer box doesn't leak outer glow that feels boxy */
+.gate-timer-wrap {
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5) !important;
+}
+.gate-timer {
+  text-shadow: 0 0 12px rgba(165, 207, 131, 0.35) !important;
+}
   </style>
 </head>
 <body>
