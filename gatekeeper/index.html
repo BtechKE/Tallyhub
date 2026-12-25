@@ -511,16 +511,8 @@ window.addEventListener('online', async () => {
     if (cached && cached.centre) refreshCacheInBackground(cached);
   } catch (e) {}
 });
-  // Also refresh the register in case it changed while offline
-  try {
-    const cached = await offlineStore.getItem('cache_' + USER.centre_id);
-    if (cached && cached.centre) {
-      refreshCacheInBackground(cached);
-    }
-  } catch (e) { /* ignore */ }
-});
-  window.addEventListener('offline', updateSyncPill);
-  updateSyncPill();
+
+updateSyncPill();
 }
 
 // ================================================================
@@ -900,7 +892,113 @@ async function doLogout() {
   await db.auth.signOut();
   window.location.href = '/';
 }
+/* ================================================================
+   TH STATUS OVERLAY — controller
+================================================================ */
+(function () {
+  if (window.thStatusOverlay) return;
 
+  var DEFAULTS = {
+    offline:  { chip: 'OFFLINE MODE', title: "You're offline", sub: 'Your work is saved on this device and will sync automatically.', icon: '<span class="th-wifi-off"><i class="fas fa-wifi"></i></span>' },
+    online:   { chip: 'BACK ONLINE',  title: 'Back online',   sub: 'Syncing saved data with the server…', icon: '<i class="fas fa-arrows-rotate th-spin"></i>' },
+    syncing:  { chip: 'SYNCING',      title: 'Syncing…',      sub: 'Uploading saved items to the server.', icon: '<i class="fas fa-arrows-rotate th-spin"></i>' },
+    synced:   { chip: 'SYNCED',       title: 'All synced',    sub: 'Everything is up to date with the server.', icon: '<i class="fas fa-check"></i>' },
+    saved:    { chip: 'SAVED LOCALLY',title: 'Saved on this phone', sub: 'It will sync automatically when you reconnect.', icon: '<i class="fas fa-cloud-arrow-up"></i>' },
+    queued:   { chip: 'QUEUED',       title: 'Saved on this phone', sub: 'Waiting to sync when the network improves.', icon: '<i class="fas fa-clock"></i>' },
+    ready:    { chip: 'OFFLINE READY',title: 'Ready to work offline', sub: 'Data is cached on this device.', icon: '<i class="fas fa-cloud-arrow-down"></i>' }
+  };
+
+  var bg, card, timer, isOpen = false;
+
+  function ensureDom() {
+    if (bg) return;
+    bg = document.getElementById('thStatusOverlayBg');
+    if (!bg) {
+      bg = document.createElement('div');
+      bg.id = 'thStatusOverlayBg';
+      bg.className = 'th-status-bg';
+      bg.setAttribute('role', 'status');
+      bg.setAttribute('aria-live', 'polite');
+      bg.innerHTML =
+        '<div class="th-status-card" id="thStatusCard">' +
+          '<div class="th-status-chip" id="thStatusChip"></div>' +
+          '<div class="th-status-icon" id="thStatusIcon"></div>' +
+          '<div class="th-status-title" id="thStatusTitle"></div>' +
+          '<div class="th-status-sub" id="thStatusSub"></div>' +
+          '<div class="th-status-hint" id="thStatusHint"><i class="fas fa-hand-pointer"></i> Tap anywhere to dismiss</div>' +
+          '<div class="th-status-drain"><div class="th-status-drain-fill"></div></div>' +
+        '</div>';
+      document.body.appendChild(bg);
+      bg.addEventListener('click', function () {
+        if (bg.dataset.dismissible === '1') hideNow();
+      });
+    }
+    card = document.getElementById('thStatusCard');
+  }
+
+  function hideNow() {
+    if (!bg) return;
+    clearTimeout(timer);
+    bg.classList.remove('active');
+    isOpen = false;
+    setTimeout(function () {
+      if (!isOpen && bg) bg.style.pointerEvents = 'none';
+    }, 240);
+  }
+
+  function fill(opts) {
+    var type = opts.type || 'syncing';
+    var def = DEFAULTS[type] || DEFAULTS.syncing;
+    var duration = typeof opts.duration === 'number' ? opts.duration : 3000;
+    var dismissible = opts.dismissible !== false;
+    var sticky = !!opts.sticky || duration <= 0;
+
+    bg.className = 'th-status-bg type-' + type + (isOpen ? ' active' : '');
+    bg.classList.toggle('no-timer', sticky);
+    bg.dataset.dismissible = dismissible ? '1' : '0';
+
+    document.getElementById('thStatusChip').innerHTML = opts.chip || def.chip;
+    document.getElementById('thStatusIcon').innerHTML = opts.icon || def.icon;
+    document.getElementById('thStatusTitle').textContent = opts.title || def.title;
+    document.getElementById('thStatusSub').innerHTML = opts.sub || def.sub;
+    document.getElementById('thStatusHint').style.display = dismissible ? 'flex' : 'none';
+
+    bg.style.setProperty('--st-dur', duration + 'ms');
+
+    var fillEl = bg.querySelector('.th-status-drain-fill');
+    if (fillEl && !sticky) {
+      fillEl.style.animation = 'none';
+      void fillEl.offsetWidth;
+      fillEl.style.animation = '';
+    }
+
+    clearTimeout(timer);
+    if (!sticky) timer = setTimeout(hideNow, duration);
+  }
+
+  function thStatusOverlay(opts) {
+    if (typeof opts === 'string') opts = { type: opts };
+    opts = opts || {};
+    ensureDom();
+
+    var wasOpen = isOpen;
+    isOpen = true;
+    bg.style.pointerEvents = 'auto';
+
+    fill(opts);
+
+    if (!wasOpen) {
+      requestAnimationFrame(function () { bg.classList.add('active'); });
+    } else {
+      card.classList.remove('swap');
+      void card.offsetWidth;
+      card.classList.add('swap');
+    }
+  }
+
+  window.thStatusOverlay = thStatusOverlay;
+  window.thStatusOverlayHide = hideNow;
+})();
 // ================================================================
 //  START
 // ================================================================
