@@ -625,8 +625,8 @@
       0 0 18px -8px var(--accent-glow) !important;
   }
 }
- /* ================================================================
-   HERO ROTATING TEXT — anchored "Welcome to", no internal gap
+/* ================================================================
+   HERO ROTATING TEXT — centered per phrase, no side-gap drift
 ================================================================ */
 .hero-title {
   display: flex;
@@ -651,8 +651,10 @@
   height: 1.24em;
   line-height: 1.24;
   vertical-align: bottom;
-  text-align: left;          /* keeps short words next to "Welcome to" */
-  justify-items: start;      /* removes the internal left gap */
+  text-align: left;
+  justify-items: start;
+  width: var(--rot-w, auto);              /* JS sets this */
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .rotator-item {
@@ -679,7 +681,7 @@
   100% { opacity: 0; transform: translateY(-115%); }
 }
 
-/* Mobile: stack "Welcome to" above and keep centered */
+/* Mobile: stack, keep centered, full width so no leftover gap */
 @media (max-width: 640px) {
   .hero-title {
     flex-direction: column;
@@ -687,6 +689,7 @@
     font-size: clamp(28px, 8vw, 38px);
   }
   .rotator {
+    width: 100% !important;      /* kill JS width on mobile */
     text-align: center;
     justify-items: center;
   }
@@ -699,9 +702,7 @@
     opacity: 0;
     transform: none;
   }
-  .rotator-item:first-child {
-    opacity: 1;
-  }
+  .rotator-item:first-child { opacity: 1; }
 }
   </style>
 </head>
@@ -1156,6 +1157,34 @@ async function checkGateOnLoad() {
   }
 }
   checkGateOnLoad();
+</script>
+  <script>
+/* Keep "Welcome to + [word]" centered by sizing the rotator to the active word */
+(function () {
+  var rot = document.querySelector('.rotator');
+  if (!rot) return;
+  var items = rot.querySelectorAll('.rotator-item');
+  if (!items.length) return;
+
+  function fit(i) {
+    if (window.innerWidth <= 640) return; // mobile handled by CSS
+    var el = items[i % items.length];
+    var w = el.getBoundingClientRect().width;
+    rot.style.setProperty('--rot-w', Math.ceil(w) + 'px');
+  }
+
+  // Initial fit after fonts/layout settle
+  requestAnimationFrame(function () { fit(0); });
+  setTimeout(function () { fit(0); }, 300);
+  window.addEventListener('resize', function () { fit(currentIdx); });
+
+  var currentIdx = 0;
+  // Sync with the CSS 4s cycle
+  setInterval(function () {
+    currentIdx = (currentIdx + 1) % items.length;
+    fit(currentIdx);
+  }, 4000);
+})();
 </script>
 </body>
 </html>
