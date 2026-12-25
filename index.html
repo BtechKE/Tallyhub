@@ -625,8 +625,8 @@
       0 0 18px -8px var(--accent-glow) !important;
   }
 }
-    /* ================================================================
-   HERO ROTATING TEXT — vertical roll-up (fixed)
+ /* ================================================================
+   HERO ROTATING TEXT — anchored "Welcome to", no internal gap
 ================================================================ */
 .hero-title {
   display: flex;
@@ -635,7 +635,7 @@
   align-items: center;
   column-gap: 0.24em;
   row-gap: 0.08em;
-  font-size: clamp(26px, 4.2vw, 48px); /* slightly tighter so long phrases fit */
+  font-size: clamp(26px, 4.2vw, 48px);
   max-width: 1080px;
   margin-left: auto;
   margin-right: auto;
@@ -651,7 +651,8 @@
   height: 1.24em;
   line-height: 1.24;
   vertical-align: bottom;
-  text-align: center;
+  text-align: left;          /* keeps short words next to "Welcome to" */
+  justify-items: start;      /* removes the internal left gap */
 }
 
 .rotator-item {
@@ -678,7 +679,7 @@
   100% { opacity: 0; transform: translateY(-115%); }
 }
 
-/* Mobile: stack "Welcome to" above the rotating phrase */
+/* Mobile: stack "Welcome to" above and keep centered */
 @media (max-width: 640px) {
   .hero-title {
     flex-direction: column;
@@ -686,11 +687,12 @@
     font-size: clamp(28px, 8vw, 38px);
   }
   .rotator {
+    text-align: center;
     justify-items: center;
   }
 }
 
-/* Accessibility: reduced motion */
+/* Accessibility */
 @media (prefers-reduced-motion: reduce) {
   .rotator-item {
     animation: none !important;
