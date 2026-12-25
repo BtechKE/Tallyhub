@@ -490,9 +490,27 @@ async function init() {
 
   // 5. Background log sync every 5 min
   setInterval(syncPendingLogs, 30000);
- window.addEventListener('online', async () => {
+window.addEventListener('offline', () => {
+  thStatusOverlay({
+    type: 'offline',
+    title: "You're offline",
+    sub: 'Voter lookups will be saved and logged automatically when you reconnect.'
+  });
   updateSyncPill();
-  syncPendingLogs();
+});
+window.addEventListener('online', async () => {
+  thStatusOverlay({
+    type: 'online',
+    title: 'Back online',
+    sub: 'Syncing lookup logs with the server…'
+  });
+  updateSyncPill();
+  await syncPendingLogs();
+  try {
+    const cached = await offlineStore.getItem('cache_' + USER.centre_id);
+    if (cached && cached.centre) refreshCacheInBackground(cached);
+  } catch (e) {}
+});
   // Also refresh the register in case it changed while offline
   try {
     const cached = await offlineStore.getItem('cache_' + USER.centre_id);
@@ -571,7 +589,7 @@ async function loadOrFetchCache() {
     if (error) throw error;
     if (!data || !data.centre) return;
 
-    // Compare counts to detect a real change (so we only toast when something moved)
+    // Compare counts to detect a real change (so we only show the overlay when something moved)
     const oldVoterCount  = Object.values(previousCache.voters || {}).reduce((s, a) => s + a.length, 0);
     const newVoterCount  = Object.values(data.voters       || {}).reduce((s, a) => s + a.length, 0);
     const oldStreamCount = Object.keys(previousCache.streams || {}).length;
@@ -596,7 +614,14 @@ async function loadOrFetchCache() {
     if (changed) {
       const delta = newVoterCount - oldVoterCount;
       const deltaStr = (delta > 0 ? '+' : '') + delta.toLocaleString();
-      toast('Register updated — ' + (VOTER_INDEX ? VOTER_INDEX.size.toLocaleString() : 0) + ' voters loaded (' + deltaStr + ')', 'success');
+
+      thStatusOverlay({
+        type: 'ready',
+        title: 'Register updated',
+        sub: (VOTER_INDEX ? VOTER_INDEX.size.toLocaleString() : 0) +
+             ' voters loaded (' + deltaStr + ')',
+        duration: 3000
+      });
     }
   } catch (e) {
     // Silent fail — keep the cached data
@@ -746,6 +771,8 @@ async function syncPendingLogs() {
   syncing = true;
   updateSyncPill();
 
+  var syncedCount = 0;
+
   try {
     const keys = await offlineStore.keys();
     const logKeys = keys.filter(k => k.startsWith('log_'));
@@ -761,16 +788,43 @@ async function syncPendingLogs() {
           p_result_centre: log.result_centre,
           p_result_county: log.result_county
         });
-        if (!error) await offlineStore.removeItem(k);
+        if (!error) {
+          await offlineStore.removeItem(k);
+          syncedCount++;
+        }
       } catch (e) { console.warn('Log sync failed:', e); }
     }
+
+    // Show overlay feedback (only when something happened OR a sync card is already open)
+    if (syncedCount > 0) {
+      thStatusOverlay({
+        type: 'synced',
+        title: 'Sync complete',
+        sub: syncedCount + ' lookup' + (syncedCount === 1 ? '' : 's') + ' uploaded to the server.',
+        duration: 3200
+      });
+    } else {
+      var bg = document.getElementById('thStatusOverlayBg');
+      var syncingCardShowing = bg && bg.classList.contains('active') &&
+        (bg.classList.contains('type-online') || bg.classList.contains('type-syncing'));
+
+      if (syncingCardShowing) {
+        thStatusOverlay({
+          type: 'synced',
+          title: 'All up to date',
+          sub: 'No pending lookups to sync.',
+          duration: 2600
+        });
+      }
+      // else: background 30s tick with nothing to sync → stay silent
+    }
+
   } catch (e) { console.warn(e); }
   finally {
     syncing = false;
     updateSyncPill();
   }
 }
-
 async function updateSyncPill() {
   var pill = document.getElementById('syncPill');
   var text = document.getElementById('syncText');
