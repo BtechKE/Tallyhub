@@ -439,6 +439,152 @@
   50% { transform: scale(1.05); text-shadow: 0 0 25px rgba(165, 207, 131, 0.9); color: #FFFFFF; }
   100% { transform: scale(1); text-shadow: 0 0 15px rgba(165, 207, 131, 0.4); }
 }
+/* ================================================================
+   LANDING ROLE CARDS — CLEAN LIFTED GLOW UPGRADE
+================================================================ */
+
+/* 1. Remove the top tint bar completely (desktop + mobile) */
+.role-card::before {
+  display: none !important;
+  content: none !important;
+}
+
+/* 2. Per-role extra border colour for hover */
+.role-admin    { --accent-border: rgba(21, 145, 220, 0.55); }
+.role-agent    { --accent-border: rgba(106, 236, 225, 0.55); }
+.role-aspirant { --accent-border: rgba(165, 207, 131, 0.55); }
+
+/* 3. Card base — lifted with coloured back-glow */
+.role-card {
+  position: relative;
+  overflow: visible;
+  align-items: center;
+  text-align: center;
+  padding: 30px 24px 36px;
+  gap: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 14px 34px -12px rgba(0, 0, 0, 0.70),
+    0 4px 12px rgba(0, 0, 0, 0.28),
+    0 10px 30px -4px var(--accent-glow),
+    0 0 48px -10px var(--accent-glow);
+  transition:
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.32s ease,
+    border-color 0.28s ease,
+    background-color 0.28s ease;
+}
+
+/* 4. Body wrapper centered on desktop */
+.role-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 5. Icon centered + alive */
+.role-icon {
+  margin: 0 auto;
+  transition:
+    transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.3s ease,
+    background-color 0.3s ease;
+}
+.role-icon i {
+  transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 6. Arrow as a neat circular chip bottom-right */
+.role-arrow {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+  font-size: 12.5px;
+  transition:
+    transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.25s ease,
+    color 0.25s ease,
+    border-color 0.25s ease;
+}
+
+/* 7. Hover — lift, glow bloom, icon pop, arrow nudge */
+@media (hover: hover) {
+  .role-card:hover {
+    background: rgba(255, 255, 255, 0.065);
+    border-color: var(--accent-border);
+    transform: translateY(-7px) scale(1.012);
+    box-shadow:
+      0 24px 48px -12px rgba(0, 0, 0, 0.80),
+      0 8px 18px rgba(0, 0, 0, 0.32),
+      0 14px 36px -2px var(--accent-glow),
+      0 0 76px -6px var(--accent-glow);
+  }
+
+  .role-card:hover .role-icon {
+    transform: translateY(-3px) scale(1.12);
+    box-shadow:
+      0 10px 26px -4px var(--accent-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  .role-card:hover .role-icon i {
+    transform: scale(1.08) rotate(-4deg);
+  }
+
+  .role-card:hover .role-arrow {
+    transform: translateX(4px) scale(1.06);
+    color: var(--accent);
+    border-color: var(--accent-border);
+    background: rgba(255, 255, 255, 0.09);
+  }
+}
+
+/* Press feedback */
+.role-card:active {
+  transform: translateY(-2px) scale(0.992);
+}
+
+/* 8. Keep mobile as horizontal row — icon left, text left, arrow right */
+@media (max-width: 640px) {
+  .role-card {
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+    padding: 16px;
+    gap: 14px;
+    transform: none;
+    box-shadow:
+      0 10px 24px -10px rgba(0, 0, 0, 0.65),
+      0 0 26px -8px var(--accent-glow);
+  }
+  .role-icon {
+    margin: 0;
+    flex-shrink: 0;
+  }
+  .role-body {
+    align-items: flex-start;
+    text-align: left;
+  }
+  .role-arrow {
+    position: static;
+    margin-left: auto;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+  }
+}
+    
   </style>
 </head>
 <body>
