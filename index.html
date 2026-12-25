@@ -626,15 +626,19 @@
   }
 }
     /* ================================================================
-   HERO ROTATING TEXT — vertical roll-up
+   HERO ROTATING TEXT — vertical roll-up (fixed)
 ================================================================ */
 .hero-title {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  align-items: baseline;
-  column-gap: 0.28em;
+  align-items: center;
+  column-gap: 0.24em;
   row-gap: 0.08em;
+  font-size: clamp(26px, 4.2vw, 48px); /* slightly tighter so long phrases fit */
+  max-width: 1080px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .welcome-part {
@@ -644,11 +648,10 @@
 .rotator {
   display: inline-grid;
   overflow: hidden;
-  height: 1.18em;
-  line-height: 1.18;
-  text-align: left;
+  height: 1.24em;
+  line-height: 1.24;
   vertical-align: bottom;
-  /* optional subtle width transition if you prefer; grid handles centering automatically */
+  text-align: center;
 }
 
 .rotator-item {
@@ -657,10 +660,10 @@
   white-space: nowrap;
   opacity: 0;
   transform: translateY(115%);
-  animation: rotatorCycle 20s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: rotatorCycle 20s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
+  will-change: transform, opacity;
 }
 
-/* 5 items × 4s each = 20s total */
 .rotator-item:nth-child(1) { animation-delay: 0s; }
 .rotator-item:nth-child(2) { animation-delay: 4s; }
 .rotator-item:nth-child(3) { animation-delay: 8s; }
@@ -669,26 +672,25 @@
 
 @keyframes rotatorCycle {
   0%   { opacity: 0; transform: translateY(115%); }
-  3%   { opacity: 1; transform: translateY(0); }
-  17%  { opacity: 1; transform: translateY(0); }
+  2%   { opacity: 1; transform: translateY(0); }
+  18%  { opacity: 1; transform: translateY(0); }
   20%  { opacity: 0; transform: translateY(-115%); }
   100% { opacity: 0; transform: translateY(-115%); }
 }
 
-/* Mobile — stack "Welcome to" above the rotating phrase so long words never squeeze */
+/* Mobile: stack "Welcome to" above the rotating phrase */
 @media (max-width: 640px) {
   .hero-title {
     flex-direction: column;
-    align-items: center;
     row-gap: 0.04em;
+    font-size: clamp(28px, 8vw, 38px);
   }
   .rotator {
-    text-align: center;
     justify-items: center;
   }
 }
 
-/* Accessibility — respect reduced motion */
+/* Accessibility: reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .rotator-item {
     animation: none !important;
@@ -720,14 +722,15 @@
   <div class="landing-content">
     <!-- Hero -->
     <div class="hero-wrap" id="heroWrap">
-      <h1 class="hero-title">
+      
+<h1 class="hero-title">
   <span class="welcome-part">Welcome to</span>
-  <span class="rotator accent" aria-label="TallyHub">
-    <span class="rotator-item">TallyHub</span>
-    <span class="rotator-item">Tallying System</span>
-    <span class="rotator-item">Result Transmission</span>
-    <span class="rotator-item">Live Reporting</span>
-    <span class="rotator-item">Secure Elections</span>
+  <span class="rotator" aria-label="TallyHub">
+    <span class="rotator-item accent">TallyHub</span>
+    <span class="rotator-item accent">Tallying System</span>
+    <span class="rotator-item accent">Result Transmission</span>
+    <span class="rotator-item accent">Live Reporting</span>
+    <span class="rotator-item accent">Secure Elections</span>
   </span>
 </h1>
       <p class="hero-sub">Choose your role to continue to your dashboard.</p>
