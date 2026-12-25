@@ -625,7 +625,80 @@
       0 0 18px -8px var(--accent-glow) !important;
   }
 }
-    
+    /* ================================================================
+   HERO ROTATING TEXT — vertical roll-up
+================================================================ */
+.hero-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  column-gap: 0.28em;
+  row-gap: 0.08em;
+}
+
+.welcome-part {
+  white-space: nowrap;
+}
+
+.rotator {
+  display: inline-grid;
+  overflow: hidden;
+  height: 1.18em;
+  line-height: 1.18;
+  text-align: left;
+  vertical-align: bottom;
+  /* optional subtle width transition if you prefer; grid handles centering automatically */
+}
+
+.rotator-item {
+  grid-area: 1 / 1;
+  display: block;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(115%);
+  animation: rotatorCycle 20s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* 5 items × 4s each = 20s total */
+.rotator-item:nth-child(1) { animation-delay: 0s; }
+.rotator-item:nth-child(2) { animation-delay: 4s; }
+.rotator-item:nth-child(3) { animation-delay: 8s; }
+.rotator-item:nth-child(4) { animation-delay: 12s; }
+.rotator-item:nth-child(5) { animation-delay: 16s; }
+
+@keyframes rotatorCycle {
+  0%   { opacity: 0; transform: translateY(115%); }
+  3%   { opacity: 1; transform: translateY(0); }
+  17%  { opacity: 1; transform: translateY(0); }
+  20%  { opacity: 0; transform: translateY(-115%); }
+  100% { opacity: 0; transform: translateY(-115%); }
+}
+
+/* Mobile — stack "Welcome to" above the rotating phrase so long words never squeeze */
+@media (max-width: 640px) {
+  .hero-title {
+    flex-direction: column;
+    align-items: center;
+    row-gap: 0.04em;
+  }
+  .rotator {
+    text-align: center;
+    justify-items: center;
+  }
+}
+
+/* Accessibility — respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .rotator-item {
+    animation: none !important;
+    opacity: 0;
+    transform: none;
+  }
+  .rotator-item:first-child {
+    opacity: 1;
+  }
+}
   </style>
 </head>
 <body>
@@ -647,7 +720,16 @@
   <div class="landing-content">
     <!-- Hero -->
     <div class="hero-wrap" id="heroWrap">
-      <h1 class="hero-title">Welcome to <span class="accent">TallyHub</span></h1>
+      <h1 class="hero-title">
+  <span class="welcome-part">Welcome to</span>
+  <span class="rotator accent" aria-label="TallyHub">
+    <span class="rotator-item">TallyHub</span>
+    <span class="rotator-item">Tallying System</span>
+    <span class="rotator-item">Result Transmission</span>
+    <span class="rotator-item">Live Reporting</span>
+    <span class="rotator-item">Secure Elections</span>
+  </span>
+</h1>
       <p class="hero-sub">Choose your role to continue to your dashboard.</p>
     </div>
 
