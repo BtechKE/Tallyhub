@@ -3474,7 +3474,7 @@ async function syncOfflineData() {
       }
     }
 
-     if (votesDone || formsDone) {
+    if (votesDone || formsDone) {
       var parts = [];
       if (votesDone) parts.push(votesDone + (votesDone === 1 ? ' result' : ' results'));
       if (formsDone) parts.push(formsDone + (formsDone === 1 ? ' form' : ' forms'));
@@ -3486,7 +3486,6 @@ async function syncOfflineData() {
         duration: 3200
       });
       loadStreams(true);
-
     } else {
       var bg = document.getElementById('thStatusOverlayBg');
       var syncingCardShowing = bg && bg.classList.contains('active') &&
@@ -3501,6 +3500,13 @@ async function syncOfflineData() {
         });
       }
     }
+  } catch (err) {
+    console.error('Sync failed:', err);
+  } finally {
+    syncing = false;
+    updateSyncPill();
+  }
+}
 
 window.addEventListener('load', syncOfflineData);
 setInterval(syncOfflineData, 30000);
