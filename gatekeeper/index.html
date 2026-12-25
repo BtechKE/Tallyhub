@@ -471,12 +471,12 @@ function thConfirm(opts) {
 async function init() {
   // 1. Auth check
   const { data: { user } } = await db.auth.getUser();
-  if (!user) { window.location.href = 'index.html'; return; }
+  if (!user) { window.location.href = '/'; return; }
 
   // 2. Fetch agent profile — must be gatekeeper role
   const { data: profile, error: profErr } = await db.from('agents').select('*').eq('auth_user_id', user.id).single();
-  if (profErr || !profile) { toast('Profile not found.', 'error'); setTimeout(() => db.auth.signOut().then(() => window.location.href = 'index.html'), 2000); return; }
-  if (profile.role !== 'gatekeeper') { window.location.href = 'agent.html'; return; }
+  if (profErr || !profile) { toast('Profile not found.', 'error'); setTimeout(() => db.auth.signOut().then(() => window.location.href = '/'), 2000); return; }
+  if (profile.role !== 'gatekeeper') { window.location.href = '/agent/'; return; }
 
   USER = profile;
 
@@ -844,7 +844,7 @@ async function doLogout() {
   if (!ok) return;
 
   await db.auth.signOut();
-  window.location.href = 'index.html';
+  window.location.href = '/';
 }
 
 // ================================================================
