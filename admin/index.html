@@ -3205,13 +3205,13 @@ function escAttr(s) { return esc(s); }
 // ================================================================
 (async function init() {
   const { data: { user } } = await db.auth.getUser();
-  if (!user) { window.location.href = 'index.html'; return; }
+  if (!user) { window.location.href = '/'; return; }
   
    // Verify admin role from the admins table
   const { data: isAdmin, error: adminErr } = await db.rpc('am_i_admin');
   if (adminErr || isAdmin !== true) {
     toast('Unauthorized access.', 'error');
-    setTimeout(() => { db.auth.signOut().then(() => window.location.href = 'index.html'); }, 2000);
+    setTimeout(() => { db.auth.signOut().then(() => window.location.href = '/'); }, 2000);
     return;
   }
 
@@ -3322,7 +3322,7 @@ async function submitMfaCode() {
 }
 
 function mfaSignOut() {
-  db.auth.signOut().then(function () { window.location.href = 'index.html'; });
+  db.auth.signOut().then(function () { window.location.href = '/'; });
 }
 
 function refreshAll(btn) {
@@ -3340,7 +3340,7 @@ function doLogout() {
     message: 'You will need to log in again to access the dashboard.',
     confirmText: 'Sign Out', cancelText: 'Stay', tone: 'danger', icon: 'fa-sign-out-alt'
   }).then(function (ok) {
-    if (ok) db.auth.signOut().then(() => window.location.href = 'index.html');
+    if (ok) db.auth.signOut().then(() => window.location.href = '/');
   });
 }
 
