@@ -584,6 +584,47 @@
     flex-shrink: 0;
   }
 }
+
+/* ================================================================
+   ROLE CARDS — SOFTER BACK GLOW (dark-mode tuned)
+================================================================ */
+
+/* Tone down per-role glow colours (was 0.3–0.4) */
+.role-admin    { --accent-glow: rgba(21, 145, 220, 0.14);  --accent-glow-hover: rgba(21, 145, 220, 0.22); }
+.role-agent    { --accent-glow: rgba(106, 236, 225, 0.12); --accent-glow-hover: rgba(106, 236, 225, 0.20); }
+.role-aspirant { --accent-glow: rgba(165, 207, 131, 0.14); --accent-glow-hover: rgba(165, 207, 131, 0.22); }
+
+/* Base card — dark lift first, soft glow second */
+.role-card {
+  box-shadow:
+    0 14px 30px -12px rgba(0, 0, 0, 0.78),
+    0 4px 10px rgba(0, 0, 0, 0.30),
+    0 10px 24px -10px var(--accent-glow) !important;
+  transition:
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.32s ease,
+    border-color 0.28s ease,
+    background-color 0.28s ease;
+}
+
+/* Hover — lift a bit more, glow rises gently (not neon) */
+@media (hover: hover) {
+  .role-card:hover {
+    box-shadow:
+      0 22px 44px -14px rgba(0, 0, 0, 0.85),
+      0 8px 18px rgba(0, 0, 0, 0.32),
+      0 14px 30px -8px var(--accent-glow-hover) !important;
+  }
+}
+
+/* Mobile — even lighter halo */
+@media (max-width: 640px) {
+  .role-card {
+    box-shadow:
+      0 10px 22px -10px rgba(0, 0, 0, 0.70),
+      0 0 18px -8px var(--accent-glow) !important;
+  }
+}
     
   </style>
 </head>
