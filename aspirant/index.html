@@ -1461,7 +1461,7 @@ function isCardLocked(item, position, drillLevel) {
 }
 async function init() {
   const { data: { user } } = await db.auth.getUser();
-  if (!user) { window.location.href = 'index.html'; return; }
+  if (!user) { window.location.href = '/'; return; }
   
   // V3: Device lock removed for now. Will be re-implemented with backend RLS later.
 
@@ -1491,7 +1491,7 @@ async function init() {
         // If the current time is before the set open time, kick them out
         if (Date.now() < openTime) {
           await db.auth.signOut();
-          window.location.href = 'index.html';
+          window.location.href = '/';
           return;
         }
       }
@@ -3225,7 +3225,7 @@ function doLogout() {
     icon: 'fa-right-from-bracket'
   }).then(function (ok) { 
     if (ok) {
-      db.auth.signOut().then(() => window.location.href = 'index.html'); 
+      db.auth.signOut().then(() => window.location.href = '/'); 
     }
   });
 }
@@ -3404,7 +3404,7 @@ async function forceLogout() {
   // Give them 2 seconds to see the toast, then sign out
   setTimeout(async () => {
     await db.auth.signOut();
-    window.location.href = 'index.html';
+    window.location.href = '/';
   }, 2000);
 }
 
