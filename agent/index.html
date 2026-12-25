@@ -1,1 +1,3511 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#A5CF83">
+  <title>Agent — TallyHub</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0"></script>
+  <script src="https://cdn.jsdelivr.net/npm/localforage@1.10.0/dist/localforage.min.js"></script>
+
+  <style>
+/* ================================================================
+   DESIGN TOKENS
+================================================================ */
+:root {
+  /* Brand */
+  --green: #A5CF83;            /* primary brand green */
+  --green-strong: #2F7D3F;     /* green for text/icons on white */
+  --green-deep: #2F5E3A;
+  --green-ink: #33452F;        /* secondary text on green */
+  --green-soft: #DCEBD0;
+  --green-tint: #F2F5EF;       /* soft rows */
+  --green-line: #DCE2D8;
+
+  /* Neutrals */
+  --ink: #16181A;
+  --ink-logo: #1A1A19;
+  --muted: #5C6560;
+  --faint: #8A928C;
+  --line: #E3E8E0;
+  --surface: #FFFFFF;
+
+  /* Dark panels */
+  --panel: #16181A;
+  --panel-2: #24272A;
+  --panel-line: #3A3E42;
+  --panel-muted: #9EA5A0;
+
+  /* Action blue (from the original app) */
+  --blue-action: #1591DC;
+  --blue-action-dark: #0F7BC0;
+
+  /* Gauge */
+  --gauge: #F5C518;
+  --gauge-next: #4ADE80; 
+
+  /* Status */
+  --amber-bg: #FBF1DA;
+  --amber: #6B4D05;
+  --danger: #C4453A;
+  --danger-bg: #FBEAE8;
+
+  /* Legacy aliases (still referenced from older inline styles) */
+  --primary: var(--green);
+  --primary-dark: var(--green-deep);
+  --primary-soft: var(--green-soft);
+  --primary-tint: var(--green-tint);
+  --text: var(--ink);
+  --text-muted: var(--muted);
+  --text-faint: var(--faint);
+  --bg: var(--surface);
+  --border: var(--line);
+  --border-strong: var(--green-line);
+  --success: var(--green-strong);
+  --warning: #B8860B;
+  --warning-soft: var(--amber-bg);
+  --danger-soft: var(--danger-bg);
+  --blue: var(--green-deep);
+  --blue-soft: var(--green-soft);
+
+  --r-sm: 12px;
+  --r-md: 18px;
+  --r-lg: 26px;
+  --shadow-lg: 0 24px 64px rgba(22, 24, 26, 0.22);
+  --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { overscroll-behavior-y: contain; }
+html { background: var(--green); }
+body {
+  font-family: var(--font);
+  background: var(--surface);
+  color: var(--ink);
+  min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+button, input { font-family: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--green-strong); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* ================================================================
+   SCREEN SHELL: green hero + white sheet
+================================================================ */
+.screen { display: none; min-height: 100dvh; background: var(--surface); }
+.screen.active { display: block; }
+
+.hero {
+  background: var(--green);
+  color: var(--ink-logo);
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 50px;
+}
+.hero-inner { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.hero-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hero-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.hero-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+.sheet {
+  position: relative;
+  margin-top: -28px;
+  background: var(--surface);
+  border-radius: 30px 30px 0 0;
+  min-height: calc(100dvh - 150px);
+}
+.sheet-inner { max-width: 640px; margin: 0 auto; padding: 20px 16px 36px; display: flex; flex-direction: column; gap: 14px; }
+
+/* Brand mark (logo) */
+.logo-mark {
+  width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
+  background: var(--ink-logo); color: var(--green);
+  display: flex; align-items: center; justify-content: center; font-size: 17px;
+}
+.brand { display: flex; flex-direction: column; min-width: 0; }
+.brand-name { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; }
+.brand-sub { font-size: 11.5px; font-weight: 700; color: var(--green-ink); }
+
+/* Header buttons */
+.icon-btn {
+  width: 44px; height: 44px; border-radius: 14px; border: none; flex-shrink: 0;
+  background: var(--surface); color: var(--ink-logo);
+  display: flex; align-items: center; justify-content: center; font-size: 16px;
+  transition: transform 0.12s;
+}
+.icon-btn:active { transform: scale(0.94); }
+.avatar-btn {
+  width: 44px; height: 44px; border-radius: 22px; border: none;
+  background: var(--ink-logo); color: var(--green); font-weight: 800; font-size: 16px;
+}
+
+/* Sync status pill — reflects real connection + queue state */
+.sync-pill {
+  height: 36px; padding: 0 12px; border-radius: 18px; border: none;
+  background: var(--surface); color: var(--ink-logo);
+  font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 7px; white-space: nowrap;
+}
+.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green-strong); flex-shrink: 0; }
+.sync-pill.is-pending .sync-dot { background: #D99A1E; }
+.sync-pill.is-offline .sync-dot { background: var(--danger); }
+.sync-pill.is-syncing .sync-dot {
+  background: transparent; border: 2px solid var(--green-strong); border-top-color: transparent;
+  width: 10px; height: 10px; animation: spin 0.8s linear infinite;
+}
+
+/* Hero titles */
+.hero-titles { display: flex; flex-direction: column; gap: 4px; }
+.hero-kicker { font-size: 13px; font-weight: 700; color: var(--green-ink); }
+.hero-title { font-size: clamp(28px, 7vw, 34px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; overflow-wrap: anywhere; }
+.hero-meta { font-size: 13px; font-weight: 600; color: var(--green-ink); }
+.screen-title { font-size: 17px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.screen-sub { font-size: 12px; font-weight: 600; color: var(--green-ink); margin-top: 1px; overflow-wrap: anywhere; }
+
+.hero-count { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.hero-big { font-size: 40px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.hero-tag {
+  font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 10px;
+  background: var(--ink-logo); color: var(--green); white-space: nowrap;
+}
+.seg-bar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+.seg-bar span { height: 8px; border-radius: 4px; background: #C7DEB3; }
+.seg-bar span.done { background: var(--ink-logo); }
+.seg-bar span.next { background: var(--surface); }
+
+/* Closed banner */
+.closed-banner {
+  display: none; position: sticky; top: 0; z-index: 150;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+  background: var(--danger); color: #FFFFFF;
+  font-size: 13px; font-weight: 700; align-items: center; justify-content: center; gap: 8px;
+}
+.closed-banner.active { display: flex; }
+
+/* Section headings inside sheets */
+.section-head { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 4px 0; gap: 12px; }
+.section-title { font-size: 17px; font-weight: 800; }
+.section-meta { font-size: 13px; font-weight: 700; color: var(--green-strong); }
+
+/* ================================================================
+   HOME: continue card (dark) with segmented gauge
+================================================================ */
+.continue-card {
+  background: var(--panel); color: #F3F4F1;
+  border-radius: var(--r-lg); padding: 16px; display: flex; flex-direction: column; gap: 4px;
+}
+.continue-card:empty { display: none; }
+.cc-kicker { font-size: 12px; font-weight: 600; color: var(--panel-muted); }
+.cc-title { font-size: 16px; font-weight: 800; }
+.cc-title small { font-size: 12px; font-weight: 500; color: var(--panel-muted); }
+.gauge-wrap { display: flex; justify-content: center; }
+.gauge { width: 230px; max-width: 100%; height: auto; }
+.gauge .seg { fill: none; stroke-width: 13; stroke-linecap: round; }
+.gauge .seg-done { stroke: var(--gauge); }
+.gauge .seg-next { 
+  stroke: var(--gauge-next); 
+  filter: drop-shadow(0 0 6px rgba(74, 222, 128, 0.6)); 
+}
+.gauge .seg-todo { stroke: #2A2E31; }
+.gauge .g-num { font-family: var(--font); font-size: 36px; font-weight: 800; fill: #F3F4F1; letter-spacing: -1px; }
+.gauge .g-lbl { font-family: var(--font); font-size: 10px; font-weight: 600; fill: var(--panel-muted); }
+.gauge-labels { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); text-align: center; font-size: 11px; font-weight: 700; color: #6F7672; padding: 0 8px 8px; }
+.gauge-labels .done { color: var(--gauge); }
+.gauge-labels .next { 
+  color: #4ADE80; 
+  font-weight: 800; 
+  text-shadow: 0 0 10px rgba(74, 222, 128, 0.4);
+}
+
+.cta-green {
+  height: 56px; border-radius: 17px; border: none; width: 100%;
+  background: var(--green); color: var(--ink);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 18px;
+  font-size: 15px; font-weight: 800; text-align: left; transition: transform 0.12s;
+}
+.cta-green:active { transform: scale(0.98); }
+.cta-green .cta-arrow {
+  width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
+  background: var(--panel); color: var(--green);
+  display: flex; align-items: center; justify-content: center; font-size: 15px;
+}
+.all-done { display: flex; align-items: center; gap: 14px; padding: 6px 2px; }
+.all-done .tick {
+  width: 48px; height: 48px; border-radius: 16px; background: var(--green); color: var(--ink);
+  display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0;
+}
+
+/* Stream rows */
+.stream-list { display: flex; flex-direction: column; gap: 8px; }
+.stream-row {
+  width: 100%; border: none; text-align: left; color: var(--ink);
+  display: flex; align-items: center; gap: 12px;
+  background: var(--green-tint); border-radius: var(--r-md);
+  padding: 10px 14px 10px 10px; min-height: 62px;
+  transition: transform 0.12s, background-color 0.15s;
+}
+.stream-row:active { transform: scale(0.985); background: #E8EEE3; }
+.stream-row.is-complete { background: var(--surface); border: 1px solid var(--line); }
+.ring { flex-shrink: 0; }
+.ring-track { fill: var(--surface); stroke: var(--green-line); stroke-width: 3.5; }
+.ring-fill { fill: none; stroke: var(--green-strong); stroke-width: 3.5; stroke-linecap: round; }
+.ring-text { font-family: var(--font); font-size: 12px; font-weight: 800; fill: var(--ink); }
+.row-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.row-title { font-size: 15px; font-weight: 700; }
+.row-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-count { font-size: 14px; font-weight: 800; flex-shrink: 0; }
+.row-count small { font-size: 14px; color: var(--faint); font-weight: 700; }
+.row-done { font-size: 12px; font-weight: 700; color: var(--green-strong); display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+
+/* ================================================================
+   POSITIONS
+================================================================ */
+.pos-list { display: flex; flex-direction: column; gap: 10px; }
+.pos-row {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--green-tint); border-radius: var(--r-md);
+  padding: 10px; min-height: 66px;
+}
+.pos-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;
+  border: none; background: transparent; color: inherit; text-align: left; padding: 0;
+  min-height: 46px;
+}
+.pos-icon {
+  width: 44px; height: 44px; border-radius: 14px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 17px;
+  background: var(--green); color: var(--ink-logo);
+}
+.pos-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.pos-name { font-size: 15px; font-weight: 700; }
+.pos-meta { font-size: 12px; font-weight: 600; color: var(--muted); }
+.pos-end { padding-right: 4px; color: var(--green-strong); font-size: 18px; flex-shrink: 0; }
+.pos-check {
+  width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; margin-right: 4px;
+  background: var(--green-strong); color: #FFFFFF;
+  display: flex; align-items: center; justify-content: center; font-size: 15px;
+  box-shadow: 0 0 0 4px var(--green-soft);
+}
+.pos-check i { -webkit-text-stroke: 1px currentColor; }
+
+.pos-row.is-done .pos-meta { color: var(--green-strong); }
+.pos-row.is-form .pos-meta { color: #7A5806; }
+.pos-attach {
+  height: 42px; padding: 0 12px; border-radius: 12px; border: none; flex-shrink: 0;
+  background: rgba(21, 145, 220, 0.12); /* Soft light blue fill */
+  color: var(--blue-action); /* TallyHub Brand Blue */
+  font-size: 13px; font-weight: 800; /* Bolder text */
+  display: flex; align-items: center; gap: 6px;
+  border: 1px solid rgba(21, 145, 220, 0.2); /* Subtle border for definition */
+  transition: background-color 0.15s, transform 0.1s;
+}
+.pos-attach:active {
+  background: rgba(21, 145, 220, 0.2);
+  transform: scale(0.96);
+}
+.pos-row.is-next { background: var(--panel); color: #F3F4F1; min-height: 70px; }
+.pos-row.is-next .pos-icon { background: #2A2E31; color: var(--green); }
+.pos-row.is-next .pos-meta { color: var(--green); }
+.pos-enter {
+  height: 44px; padding: 0 16px; border-radius: 13px; background: var(--green); color: var(--ink);
+  font-size: 14px; font-weight: 800; display: flex; align-items: center; flex-shrink: 0;
+}
+.pos-row.is-todo { background: var(--surface); border: 1px solid var(--line); }
+.pos-row.is-todo .pos-icon { background: var(--green-tint); color: var(--muted); }
+.pos-row.is-todo .pos-end { color: var(--faint); font-size: 14px; }
+.pos-row.is-locked { background: var(--surface); border: 1px dashed var(--line); opacity: 0.7; }
+.pos-row.is-locked .pos-icon { background: var(--green-tint); color: var(--faint); }
+.pos-row.is-locked .pos-end { color: var(--faint); font-size: 14px; }
+
+/* ================================================================
+   ENTRY FORM
+================================================================ */
+.turnout-card {
+  background: var(--panel); color: #F3F4F1; border-radius: 22px; padding: 14px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.turnout-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.turnout-title { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
+.turnout-reg {
+  font-size: 13px; font-weight: 800; color: var(--ink);
+  background: var(--gauge); padding: 6px 10px; border-radius: 10px; white-space: nowrap;
+}
+.turnout-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.turnout-item { display: flex; flex-direction: column; gap: 5px; }
+.turnout-item label, .turnout-item .t-label { font-size: 12.5px; font-weight: 800; color: #FFFFFF; text-align: center; }
+.turnout-input {
+  height: 50px; width: 100%; border-radius: 14px; border: 1.5px solid var(--panel-line);
+  background: var(--panel-2); color: #FFFFFF; font-size: 19px; font-weight: 800; text-align: center;
+  -moz-appearance: textfield; transition: border-color 0.15s;
+}
+.turnout-input::placeholder { color: #6F7672; }
+.turnout-input:focus { outline: none; border-color: var(--green); }
+.turnout-input.error { border-color: #F08A7E; color: #FFB4AA; }
+.turnout-input::-webkit-outer-spin-button, .turnout-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.valid-box .t-label { color: var(--green); font-weight: 800; }
+.turnout-valid-num {
+  height: 50px; border-radius: 14px; background: var(--green); color: var(--ink);
+  font-size: 19px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+}
+.turnout-note { font-size: 12px; font-weight: 600; color: #FFB4AA; display: none; }
+.turnout-note.show { display: block; }
+
+.draft-pill {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px;
+  background: var(--amber-bg); color: var(--amber); font-size: 12px; font-weight: 700;
+  padding: 6px 10px; border-radius: 10px;
+}
+
+.candidate-entry {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--green-tint); border-radius: 20px; padding: 10px 10px 10px 12px;
+  border: 1.5px solid transparent; transition: border-color 0.15s, background-color 0.15s;
+}
+.candidate-entry.has-vote { background: var(--surface); border-color: var(--green); }
+.entry-avatar {
+  width: 42px; height: 42px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+  background: var(--green-soft); color: var(--green-deep);
+  display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800;
+}
+.entry-avatar { position: relative; }
+.entry-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
+.candidate-entry-info { flex: 1; min-width: 0; }
+.candidate-entry-name { font-size: 14.5px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.candidate-entry-party { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.vote-input {
+  width: 92px; height: 50px; padding: 0 12px; flex-shrink: 0;
+  border: 2px solid var(--green-line); border-radius: 14px; background: var(--surface); color: var(--ink);
+  font-size: 19px; font-weight: 800; text-align: right; -moz-appearance: textfield;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.vote-input::placeholder { color: #B5BCB6; }
+.vote-input:focus { outline: none; border-color: var(--green-strong); box-shadow: 0 0 0 4px rgba(165, 207, 131, 0.35); }
+.vote-input::-webkit-outer-spin-button, .vote-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.candidate-entry.has-vote .vote-input { border-color: var(--green-strong); }
+
+#screenEntry .sheet-inner { padding-bottom: 200px; }
+.entry-footer {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 200;
+  background: var(--surface); border-top: 1px solid var(--line);
+  padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -10px 30px rgba(22, 24, 26, 0.06);
+}
+.entry-footer-inner { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.entry-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.entry-total-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+.entry-total-value { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+.entry-total-value.ok { color: var(--green-strong); }
+.entry-total-value.bad { color: var(--danger); }
+.entry-total-ref { font-size: 13px; font-weight: 600; color: var(--muted); }
+.entry-check { font-size: 12px; font-weight: 600; color: var(--danger); display: none; }
+.entry-check.show { display: block; }
+.entry-buttons { display: grid; grid-template-columns: 1fr 1.8fr; gap: 10px; }
+
+/* ================================================================
+   BUTTONS (shared)
+================================================================ */
+.btn {
+  height: 52px; padding: 0 16px; border-radius: 16px; border: none;
+  font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px;
+  touch-action: manipulation; transition: background-color 0.15s, color 0.15s, transform 0.1s;
+}
+.btn:active { transform: scale(0.98); }
+.btn:disabled { cursor: not-allowed; }
+.btn-ghost { background: var(--surface); color: var(--ink); border: 1.5px solid var(--green-line); }
+.btn-ghost:active { background: var(--green-tint); }
+.btn-primary { background: var(--blue-action); color: #FFFFFF; box-shadow: 0 6px 16px rgba(21, 145, 220, 0.28); }
+.btn-primary:active { background: var(--blue-action-dark); }
+.btn-primary i { color: #FFFFFF; }
+.btn-primary:disabled { background: #D5DAD3; color: #7D857F; box-shadow: none; }
+.btn-primary:disabled i { color: inherit; }
+.btn-primary.is-anomaly { background: var(--danger); box-shadow: 0 6px 16px rgba(196, 69, 58, 0.25); }
+.btn-primary.is-anomaly i { color: #FFFFFF; }
+.btn-primary.is-queued { background: #D99A1E; color: var(--ink); box-shadow: none; }
+.btn-primary.is-locked { background: var(--green); color: var(--ink); box-shadow: none; }
+.btn-primary.is-locked i, .btn-primary.is-queued i { color: inherit; }
+.btn-green { background: var(--green); color: var(--ink); font-weight: 800; }
+.btn-cancel { background: var(--danger-bg); color: var(--danger); border: 1.5px solid rgba(196, 69, 58, 0.18); }
+.btn-cancel:active { background: #F6D9D5; }
+.btn-danger-soft { background: var(--danger-bg); color: var(--danger); font-weight: 800; }
+.btn.is-loading { opacity: 0.75; pointer-events: none; }
+
+/* ================================================================
+   READ-ONLY
+================================================================ */
+.ro-info {
+  background: var(--green-tint); border-radius: var(--r-md); padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 7px;
+}
+.ro-info-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.ro-info-row i { width: 16px; text-align: center; color: var(--green-strong); }
+.ro-info-row strong { color: var(--ink); font-weight: 700; }
+.ro-info-row.pending i { color: #B07A0E; }
+.readonly-row {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md);
+  padding: 10px 14px 10px 10px;
+}
+.readonly-row.leader { background: var(--green-tint); border-color: var(--green); }
+.avatar-wrap {
+  position: relative; width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
+  background: var(--green-soft); color: var(--green-deep);
+  display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800;
+}
+.avatar-wrap img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.avatar-rank {
+  position: absolute; bottom: -3px; right: -4px; min-width: 19px; height: 19px; padding: 0 5px;
+  border-radius: 10px; background: var(--panel); color: #FFFFFF; border: 2px solid var(--surface);
+  font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center; z-index: 1;
+}
+.readonly-row.leader .avatar-rank { background: var(--green); color: var(--ink); }
+.readonly-name { flex: 1; min-width: 0; }
+.readonly-name .n { font-size: 14.5px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.readonly-name .p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.readonly-votes { font-size: 19px; font-weight: 800; min-width: 50px; text-align: right; flex-shrink: 0; }
+.readonly-row.leader .readonly-votes { color: var(--green-strong); }
+
+.form-thumb {
+  position: relative; display: block; width: 100%; border: none; padding: 0;
+  border-radius: var(--r-md); overflow: hidden; background: var(--panel);
+}
+.form-thumb img { width: 100%; height: 160px; object-fit: cover; display: block; }
+.form-thumb-overlay {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: rgba(22, 24, 26, 0.45); color: #FFFFFF; font-size: 14px; font-weight: 700;
+}
+.form-attach-btn {
+  width: 100%; min-height: 96px; border-radius: var(--r-md); border: 2px dashed var(--green-line);
+  background: var(--green-tint); color: var(--ink); font-size: 15px; font-weight: 700;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+}
+.form-attach-btn i { font-size: 22px; color: var(--green-strong); }
+
+/* ================================================================
+   EMPTY / LOADING
+================================================================ */
+.loading { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.loading i { font-size: 22px; color: var(--green-strong); animation: spin 0.9s linear infinite; display: block; margin-bottom: 10px; }
+.empty-state { text-align: center; padding: 40px 20px; }
+.empty-state .icon-wrap {
+  width: 64px; height: 64px; border-radius: 20px; background: var(--green-tint); color: var(--green-strong);
+  display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 0 auto 14px;
+}
+.empty-state .title { font-size: 16px; font-weight: 800; margin-bottom: 6px; }
+.empty-state .sub { font-size: 13.5px; color: var(--muted); line-height: 1.5; max-width: 320px; margin: 0 auto; }
+
+/* ================================================================
+   MODALS (both systems share one look)
+================================================================ */
+.modal-bg, .th-modal-bg {
+  position: fixed; inset: 0; z-index: 1000; padding: 16px;
+  background: rgba(22, 24, 26, 0.55);
+  display: none; align-items: center; justify-content: center;
+}
+.modal-bg.active, .th-modal-bg.active { display: flex; }
+.th-modal-bg { z-index: 10000; opacity: 0; transition: opacity 0.18s ease; }
+.th-modal-bg.active { opacity: 1; }
+
+.modal, .th-modal {
+  background: var(--surface); width: 100%; max-width: 400px;
+  border-radius: 28px; padding: 24px 20px 20px; max-height: calc(100dvh - 32px); overflow-y: auto;
+  box-shadow: var(--shadow-lg);
+}
+.th-modal { transform: scale(0.95); transition: transform 0.22s cubic-bezier(0.34, 1.4, 0.64, 1); }
+.th-modal-bg.active .th-modal { transform: scale(1); }
+
+.modal-icon, .th-modal-icon {
+  width: 56px; height: 56px; border-radius: 18px; margin: 0 auto 14px;
+  display: flex; align-items: center; justify-content: center; font-size: 22px;
+  background: var(--green-soft); color: var(--green-deep);
+}
+#confirmIcon:not(.danger) { background: rgba(21, 145, 220, 0.12); color: var(--blue-action); }
+.modal-icon.danger, .th-modal-icon.danger { background: var(--danger-bg); color: var(--danger); }
+.th-modal-icon.warn { background: var(--amber-bg); color: var(--amber); }
+.th-modal-icon.info { background: var(--green-soft); color: var(--green-deep); }
+.modal-title, .th-modal-title { font-size: 18px; font-weight: 800; text-align: center; letter-spacing: -0.01em; line-height: 1.3; }
+.modal-body, .th-modal-msg { font-size: 14px; color: var(--muted); text-align: center; line-height: 1.55; margin-top: 8px; }
+.modal-body strong, .th-modal-msg strong { color: var(--ink); font-weight: 700; }
+.modal-body .warn-line {
+  margin-top: 12px; padding: 10px 12px; background: var(--danger-bg); border-radius: 12px;
+  color: var(--danger); font-weight: 700; font-size: 13px;
+}
+.modal-actions, .th-modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+.th-modal-actions.single { grid-template-columns: 1fr; }
+
+.th-btn {
+  height: 52px; border-radius: 16px; border: none; font-size: 15px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.th-btn-ghost { background: var(--surface); color: var(--ink); border: 1.5px solid var(--green-line); }
+.th-btn-primary { background: var(--blue-action); color: #FFFFFF; }
+.th-btn-danger { background: var(--danger); color: #FFFFFF; }
+
+.action-sheet-option {
+  width: 100%; height: 60px; padding: 0 16px; margin-bottom: 10px;
+  display: flex; align-items: center; gap: 14px;
+  border-radius: 18px; border: 1.5px solid var(--green-line); background: var(--surface);
+  font-size: 15px; font-weight: 700; color: var(--ink); text-align: left;
+}
+.action-sheet-option i {
+  width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  font-size: 16px; background: var(--green); color: var(--ink);
+}
+.preview-wrap { margin: 16px 0 10px; border-radius: 16px; overflow: hidden; background: #000; }
+.preview-wrap img { width: 100%; max-height: 260px; object-fit: contain; display: block; }
+.upload-status { font-size: 13px; text-align: center; color: var(--muted); margin-bottom: 4px; }
+
+.account-card { display: flex; align-items: center; gap: 12px; background: var(--green-tint); border-radius: 18px; padding: 12px; margin: 14px 0 6px; }
+.account-card .avatar-btn { pointer-events: none; }
+.account-name { font-size: 15px; font-weight: 800; overflow-wrap: anywhere; }
+.account-id { font-size: 12px; color: var(--muted); font-weight: 600; }
+
+/* Image viewer */
+.viewer-inner { width: 100%; max-width: 520px; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-bottom: env(safe-area-inset-bottom, 0px); }
+.viewer-inner img { width: 100%; max-height: 78vh; object-fit: contain; border-radius: 14px; }
+#imageViewerModal { align-items: center; background: rgba(0, 0, 0, 0.88); }
+
+/* ================================================================
+   TOASTS, LOADER, SUCCESS
+================================================================ */
+.toasts {
+  position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; z-index: 12000;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none; align-items: center;
+}
+.toast {
+  padding: 12px 16px; background: var(--panel); color: #FFFFFF; border-radius: 14px;
+  font-size: 13.5px; font-weight: 600; box-shadow: var(--shadow-lg);
+  display: flex; align-items: center; gap: 10px; pointer-events: auto; max-width: 480px;
+  animation: toastIn 0.22s ease;
+}
+.toast i { font-size: 14px; flex-shrink: 0; color: var(--green); }
+.toast.error i { color: #FF8B7E; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+
+.app-loading-overlay {
+  position: fixed; inset: 0; z-index: 9999; background: rgba(255, 255, 255, 0.86);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+}
+.app-loading-overlay.active { opacity: 1; pointer-events: auto; }
+.app-spinner { width: 40px; height: 40px; border: 3px solid var(--green-soft); border-top-color: var(--green-strong); border-radius: 50%; animation: spin 0.8s linear infinite; }
+.app-loading-text { font-size: 14px; font-weight: 700; }
+
+.success-overlay {
+  position: fixed; inset: 0; z-index: 10000; background: rgba(22, 24, 26, 0.5);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+  opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+}
+.success-overlay.active { opacity: 1; pointer-events: auto; }
+.success-card {
+  background: var(--surface); border-radius: 28px; padding: 36px 28px; text-align: center; max-width: 340px; width: 100%;
+  transform: translateY(16px) scale(0.96); transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.success-overlay.active .success-card { transform: none; }
+.success-svg { width: 84px; height: 84px; margin-bottom: 18px; }
+.success-bg { fill: var(--green); }
+.success-check { fill: none; stroke: var(--ink); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; stroke-dashoffset: 60; }
+.success-overlay.active .success-check { animation: stroke 0.35s cubic-bezier(0.65, 0, 0.45, 1) 0.15s forwards; }
+@keyframes stroke { to { stroke-dashoffset: 0; } }
+.success-title { font-size: 20px; font-weight: 800; margin-bottom: 6px; letter-spacing: -0.01em; }
+.success-sub { font-size: 14px; color: var(--muted); font-weight: 500; line-height: 1.45; }
+    /* ================================================================
+   ACTIVE CONSENT GATE (TERMS & CONDITIONS)
+================================================================ */
+#termsGate {
+  position: fixed; inset: 0; z-index: 99999;
+  background: rgba(22, 24, 26, 0.9);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  display: none; align-items: center; justify-content: center;
+  padding: 16px; opacity: 0; transition: opacity 0.3s ease;
+}
+#termsGate.active { display: flex; opacity: 1; }
+
+.terms-card {
+  background: var(--surface); border-radius: 24px; width: 100%; max-width: 500px;
+  display: flex; flex-direction: column; max-height: 85vh;
+  box-shadow: 0 32px 80px rgba(0,0,0,0.5); overflow: hidden;
+  transform: translateY(20px); transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+#termsGate.active .terms-card { transform: translateY(0); }
+
+.terms-header {
+  padding: 20px 24px 12px; border-bottom: 1px solid var(--line); position: relative;
+}
+.terms-title { font-size: 20px; font-weight: 800; color: var(--ink); }
+.terms-sub { font-size: 13px; color: var(--muted); margin-top: 4px; font-weight: 500; }
+
+/* The Scroll Progress Bar */
+.terms-progress-track {
+  height: 4px; background: var(--green-tint); width: 100%; border-radius: 0 0 4px 4px;
+  position: absolute; bottom: 0; left: 0; overflow: hidden;
+}
+.terms-progress-bar {
+  height: 100%; background: var(--green-strong); width: 0%;
+  transition: width 0.1s linear;
+}
+
+.terms-content {
+  padding: 24px; overflow-y: auto; font-size: 13.5px; line-height: 1.6;
+  color: var(--muted); background: #FAFBFA;
+  flex: 1; /* Takes up remaining space */
+}
+.terms-content h3 { color: var(--ink); font-size: 15px; margin: 16px 0 8px; font-weight: 800; }
+.terms-content h3:first-child { margin-top: 0; }
+.terms-content p { margin-bottom: 12px; }
+.terms-content ul { margin-bottom: 12px; padding-left: 20px; }
+
+.terms-footer {
+  padding: 16px 24px; background: var(--surface); border-top: 1px solid var(--line);
+}
+.terms-btn {
+  width: 100%; height: 52px; border-radius: 14px; border: none;
+  font-size: 15px; font-weight: 800; font-family: inherit;
+  transition: all 0.2s ease;
+}
+.terms-btn:disabled {
+  background: var(--green-tint); color: var(--faint); cursor: not-allowed;
+  box-shadow: none;
+}
+.terms-btn:not(:disabled) {
+  background: var(--green-strong); color: #FFFFFF; cursor: pointer;
+  box-shadow: 0 8px 24px rgba(47, 125, 63, 0.3); transform: translateY(0);
+}
+.terms-btn:not(:disabled):hover {
+  background: #256B33; transform: translateY(-1px);
+}
+    /* ===== Stream rows — option C (position chips) ===== */
+.stream-row.c-row {
+  flex-direction: column; align-items: stretch; gap: 10px;
+  padding: 12px 14px; min-height: 0;
+}
+.c-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.c-title { font-size: 15px; font-weight: 700; }
+.c-centre { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stream-row.is-complete .c-title { color: var(--green-strong); }
+.c-chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+.c-chip {
+  height: 26px; border-radius: 8px; font-size: 11px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.c-chip.done    { background: var(--green); color: var(--ink-logo); }
+.c-chip.queued  { background: var(--amber-bg); color: var(--amber); border: 1px solid #E8C979; }
+.c-chip.todo    { background: transparent; color: var(--faint); border: 1px dashed #C9D3CD; }
+    /* Replace-form button — brand green */
+.btn-green { background: var(--green); color: var(--ink-logo); border: none; box-shadow: 0 6px 16px rgba(165, 207, 131, 0.45); }
+.btn-green:active { background: #93C06E; }
+.btn-green i { color: var(--ink-logo); }
+    /* ================================================================
+   CANDIDATE ENTRY — moderate compaction
+================================================================ */
+#candidateEntryList { gap: 8px !important; }
+
+.candidate-entry {
+  gap: 10px;
+  padding: 8px 8px 8px 10px;
+  border-radius: 16px;
+}
+.entry-avatar {
+  width: 38px; height: 38px; font-size: 14px;
+}
+.candidate-entry-name {
+  font-size: 14px; line-height: 1.2;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.candidate-entry-party {
+  font-size: 11.5px; margin-top: 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vote-input {
+  width: 84px; height: 44px; padding: 0 10px;
+  border-radius: 12px; font-size: 18px;
+}
+
+/* When the keyboard is open the screen gets shorter, so tighten a bit more */
+@media (max-height: 600px) {
+  .candidate-entry { padding: 6px 8px 6px 10px; }
+  .entry-avatar { width: 34px; height: 34px; font-size: 13px; }
+  .vote-input { height: 40px; }
+  .entry-footer { padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .entry-footer-inner { gap: 6px; }
+  .entry-footer .btn { height: 44px; }
+}
+
+    /* Attach-form modal: centred "Choose Form" + faded "Later" */
+.action-sheet-option {
+  justify-content: center;
+  background: var(--green-tint);
+  border-color: var(--green);
+}
+.btn-later {
+  background: #EEF0EC;
+  color: var(--muted);
+  border: none;
+  font-weight: 700;
+}
+.btn-later:active { background: #E1E5DE; }
+
+/* ================================================================
+   VERIFICATION SCREEN
+================================================================ */
+.verify-container { max-width: 500px; margin: 0 auto; padding: 20px 16px; }
+.verify-header { text-align: center; margin-bottom: 24px; }
+.verify-header .icon-wrap {
+  width: 72px; height: 72px; border-radius: 22px;
+  background: linear-gradient(135deg, rgba(21,145,220,0.15), rgba(21,145,220,0.05));
+  color: var(--blue-action); display: flex; align-items: center; justify-content: center;
+  font-size: 30px; margin: 0 auto 16px; box-shadow: 0 8px 24px rgba(21,145,220,0.15);
+}
+.verify-header h2 { font-size: 24px; font-weight: 800; color: var(--ink); letter-spacing: -0.5px; margin-bottom: 6px; }
+.verify-header p { font-size: 14px; color: var(--muted); line-height: 1.5; max-width: 320px; margin: 0 auto; }
+
+.verify-counter {
+  background: linear-gradient(135deg, var(--panel), var(--panel-2));
+  border-radius: 20px; padding: 20px; display: flex; justify-content: space-between;
+  align-items: center; margin-bottom: 24px; box-shadow: 0 12px 32px rgba(22,24,26,0.15);
+}
+.verify-counter .stat-block { text-align: center; flex: 1; }
+.verify-counter .stat-num { font-size: 36px; font-weight: 800; color: var(--green); line-height: 1; letter-spacing: -1.5px; font-variant-numeric: tabular-nums; }
+.verify-counter .stat-lbl { font-size: 10px; font-weight: 700; color: var(--panel-muted); text-transform: uppercase; letter-spacing: 0.8px; margin-top: 6px; }
+.verify-counter .divider { width: 1px; height: 40px; background: var(--panel-line); }
+
+.verify-input-box { position: relative; margin-bottom: 16px; }
+.verify-input-box i { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); font-size: 20px; color: var(--muted); pointer-events: none; }
+.verify-input {
+  width: 100%; height: 72px; padding: 0 20px 0 56px;
+  font-size: 24px; font-weight: 800; letter-spacing: 2px; font-variant-numeric: tabular-nums;
+  background: var(--surface); border: 2.5px solid var(--border-strong); border-radius: 18px;
+  color: var(--ink); outline: none; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.verify-input:focus { border-color: var(--blue-action); box-shadow: 0 0 0 5px rgba(21,145,220,0.12); }
+.verify-input::placeholder { font-size: 16px; font-weight: 600; letter-spacing: 0.5px; color: var(--faint); }
+
+.verify-btn {
+  width: 100%; height: 60px;
+  background: linear-gradient(135deg, var(--blue-action), var(--blue-action-dark));
+  color: #FFF; border: none; border-radius: 16px;
+  font-size: 16px; font-weight: 800; letter-spacing: 0.3px;
+  display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer;
+  box-shadow: 0 8px 20px rgba(21,145,220,0.35); transition: transform 0.12s, box-shadow 0.15s;
+}
+.verify-btn:active { transform: scale(0.97); box-shadow: 0 4px 12px rgba(21,145,220,0.3); }
+.verify-btn:disabled { background: #D5DAD3; color: #7D857F; box-shadow: none; cursor: not-allowed; }
+
+.verify-result { min-height: 0; max-height: 0; overflow: hidden; transition: max-height 0.35s ease, opacity 0.25s ease, margin 0.3s ease; opacity: 0; margin-top: 0; }
+.verify-result.show { max-height: 300px; opacity: 1; margin-top: 20px; }
+
+.result-card { padding: 24px 20px; border-radius: 18px; text-align: center; animation: slideIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes slideIn { from { transform: scale(0.92) translateY(8px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+.result-icon { width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 32px; margin: 0 auto 16px; }
+.result-title { font-size: 22px; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 6px; }
+.result-name { font-size: 26px; font-weight: 800; letter-spacing: -0.6px; margin-bottom: 10px; }
+.result-sub { font-size: 13px; line-height: 1.5; font-weight: 500; }
+
+.result-card.success { background: linear-gradient(135deg, rgba(165,207,131,0.22), rgba(126,174,92,0.08)); border: 2px solid var(--green-dark); }
+.result-card.success .result-icon { background: var(--green); color: var(--ink-logo); box-shadow: 0 8px 24px rgba(165,207,131,0.5); }
+.result-card.success .result-title { color: var(--green-strong); }
+.result-card.success .result-name { color: var(--ink); }
+.result-card.success .result-sub { color: var(--green-ink); }
+
+.result-card.danger { background: linear-gradient(135deg, rgba(196,69,58,0.15), rgba(196,69,58,0.04)); border: 2px solid var(--danger); }
+.result-card.danger .result-icon { background: var(--danger); color: #FFF; box-shadow: 0 8px 24px rgba(196,69,58,0.4); }
+.result-card.danger .result-title { color: var(--danger); }
+.result-card.danger .result-sub { color: #8A2E27; }
+
+.result-card.warning { background: linear-gradient(135deg, rgba(184,134,11,0.15), rgba(184,134,11,0.04)); border: 2px solid var(--warning); }
+.result-card.warning .result-icon { background: var(--warning); color: #FFF; box-shadow: 0 8px 24px rgba(184,134,11,0.4); }
+.result-card.warning .result-title { color: var(--warning); }
+.result-card.warning .result-sub { color: #7A5806; }
+
+.verify-close-btn {
+  width: 100%; height: 56px; margin-top: 24px;
+  background: var(--surface); color: var(--danger); border: 2px solid var(--danger);
+  border-radius: 16px; font-size: 15px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.verify-close-btn:hover { background: var(--danger); color: #FFF; }
+
+.gate-screen { padding: 60px 24px; text-align: center; }
+.gate-screen .gate-icon {
+  width: 96px; height: 96px; border-radius: 28px;
+  background: linear-gradient(135deg, rgba(21,145,220,0.15), rgba(21,145,220,0.05));
+  color: var(--blue-action); display: flex; align-items: center; justify-content: center;
+  font-size: 42px; margin: 0 auto 24px; animation: pulse-gate 2s ease-in-out infinite;
+}
+@keyframes pulse-gate {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(21,145,220,0.4); }
+  50% { transform: scale(1.03); box-shadow: 0 0 0 20px rgba(21,145,220,0); }
+}
+.gate-screen h2 { font-size: 26px; font-weight: 800; color: var(--ink); margin-bottom: 8px; letter-spacing: -0.5px; }
+.gate-screen p { font-size: 15px; color: var(--muted); margin-bottom: 32px; line-height: 1.5; max-width: 320px; margin-left: auto; margin-right: auto; }
+.gate-btn {
+  width: 100%; max-width: 320px; height: 64px;
+  background: linear-gradient(135deg, var(--blue-action), var(--blue-action-dark));
+  color: #FFF; border: none; border-radius: 18px;
+  font-size: 17px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  margin: 0 auto; cursor: pointer;
+  box-shadow: 0 12px 32px rgba(21,145,220,0.4); transition: transform 0.12s;
+}
+.gate-btn:active { transform: scale(0.97); }
+
+    .continue-card,
+.turnout-card {
+  box-shadow:
+    0 16px 40px rgba(22, 24, 26, 0.22),
+    0 4px 10px rgba(22, 24, 26, 0.10);
+}
+  </style>
+</head>
+<body>
+
+<div class="closed-banner" id="closedBanner" role="status">
+  <i class="fas fa-lock"></i>
+  <span>Submission is closed. You can still view results.</span>
+</div>
+
+<!-- ============================================================
+     SCREEN 1 — HOME / STREAMS
+============================================================ -->
+<div class="screen active" id="screenStreams">
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-row">
+        <div class="hero-left">
+          <div class="logo-mark" aria-hidden="true"><i class="fas fa-vote-yea"></i></div>
+          <div class="brand">
+            <span class="brand-name">TallyHub</span>
+            <span class="brand-sub">Presiding Officer</span>
+          </div>
+        </div>
+        <div class="hero-right">
+          <button class="sync-pill is-synced" id="syncPill" onclick="manualRefresh()" aria-label="Sync status. Tap to refresh.">
+            <span class="sync-dot"></span><span id="syncText">Synced</span>
+          </button>
+          <button class="avatar-btn" id="agentInitial" onclick="openAccount()" aria-label="Account">J</button>
+        </div>
+      </div>
+      <div class="hero-titles">
+        <span class="hero-kicker" id="pickerGreeting">Welcome</span>
+        <h1 class="hero-title" id="pickerName">Agent</h1>
+        <span class="hero-meta" id="pickerSub">Loading your streams…</span>
+      </div>
+    </div>
+  </header>
+  <main class="sheet">
+    <div class="sheet-inner">
+      <section class="continue-card" id="continueCard" aria-label="Continue"></section>
+      <div class="section-head">
+        <h2 class="section-title">All streams</h2>
+        <span class="section-meta" id="streamCount"></span>
+      </div>
+      <div class="stream-list" id="streamList">
+        <div class="loading"><i class="fas fa-spinner"></i>Loading your streams…</div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ============================================================
+     SCREEN 2 — POSITIONS
+============================================================ -->
+<div class="screen" id="screenPositions">
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-row">
+        <div class="hero-left">
+          <button class="icon-btn" onclick="goToStreams()" aria-label="Back to streams"><i class="fas fa-arrow-left"></i></button>
+          <div style="min-width:0;">
+            <div class="screen-title" id="posStreamName">Stream</div>
+            <div class="screen-sub" id="posStreamCode">—</div>
+          </div>
+        </div>
+        <div class="logo-mark" aria-hidden="true"><i class="fas fa-vote-yea"></i></div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div class="hero-count">
+          <div style="display:flex; flex-direction:column; gap:2px;">
+            <span class="hero-big" id="posCount">0 of 6</span>
+            <span class="hero-meta" id="posCountLabel">positions submitted</span>
+          </div>
+          <span class="hero-tag" id="posFormTag" style="display:none;"></span>
+        </div>
+        <div class="seg-bar" id="posSegBar" aria-hidden="true"></div>
+      </div>
+    </div>
+  </header>
+  <main class="sheet">
+    <div class="sheet-inner">
+      <h2 class="section-title" id="posSectionTitle" style="padding: 4px 4px 0;">Positions</h2>
+      <div class="pos-list" id="positionList"></div>
+    </div>
+  </main>
+</div>
+
+<!-- ============================================================
+     SCREEN 3 — ENTRY FORM
+============================================================ -->
+<div class="screen" id="screenEntry">
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-row">
+        <div class="hero-left">
+          <button class="icon-btn" onclick="goToPositions()" aria-label="Back to positions"><i class="fas fa-arrow-left"></i></button>
+          <div style="min-width:0;">
+            <div class="screen-title" id="entryTitle" style="font-size:20px;">Position</div>
+            <div class="screen-sub" id="entrySub">—</div>
+          </div>
+        </div>
+        <div class="logo-mark" aria-hidden="true"><i class="fas fa-vote-yea"></i></div>
+      </div>
+    </div>
+  </header>
+  <main class="sheet">
+    <div class="sheet-inner" id="entryForm">
+      <div class="turnout-card">
+        <div class="turnout-head">
+          <span class="turnout-title">Stream turnout</span>
+          <span class="turnout-reg" id="entryRegVoters">Registered: 0</span>
+        </div>
+        <div class="turnout-grid">
+          <div class="turnout-item">
+            <label for="entryTotalCast">Total cast</label>
+            <input type="number" inputmode="numeric" id="entryTotalCast" class="turnout-input" placeholder="0" oninput="calculateTurnout(); scheduleDraftSave();">
+          </div>
+          <div class="turnout-item">
+            <label for="entryRejected">Rejected</label>
+            <input type="number" inputmode="numeric" id="entryRejected" class="turnout-input" placeholder="0" oninput="calculateTurnout(); scheduleDraftSave();">
+          </div>
+          <div class="turnout-item valid-box">
+            <span class="t-label">Valid votes</span>
+            <div id="entryValidVotes" class="turnout-valid-num">0</div>
+          </div>
+        </div>
+        <div class="turnout-note" id="turnoutNote"></div>
+      </div>
+
+      <div class="draft-pill" id="draftPill" style="display:none;">
+        <i class="fas fa-history"></i> Draft restored
+      </div>
+
+      <h2 class="section-title" style="padding: 4px 4px 0;">Candidates</h2>
+      <div id="candidateEntryList" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </div>
+  </main>
+
+  <div class="entry-footer">
+    <div class="entry-footer-inner">
+      <div class="entry-total">
+        <span class="entry-total-label">Total votes</span>
+        <span><span class="entry-total-value" id="entryTotal">0</span> <span class="entry-total-ref" id="entryTotalRef"></span></span>
+      </div>
+      <div class="entry-check" id="entryCheck"></div>
+      <div class="entry-buttons">
+        <button class="btn btn-cancel" onclick="goToPositions()">Cancel</button>
+        <button class="btn btn-primary" id="submitBtn" onclick="confirmSubmit()" disabled>
+          <i class="fas fa-lock"></i> Submit &amp; lock
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     SCREEN 4 — READ-ONLY
+============================================================ -->
+<div class="screen" id="screenReadonly">
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-row">
+        <div class="hero-left">
+          <button class="icon-btn" onclick="goToPositions()" aria-label="Back to positions"><i class="fas fa-arrow-left"></i></button>
+          <div style="min-width:0;">
+            <div class="screen-title" id="roTitle" style="font-size:20px;">Submitted</div>
+            <div class="screen-sub" id="roSub">—</div>
+          </div>
+        </div>
+        <div class="logo-mark" aria-hidden="true"><i class="fas fa-vote-yea"></i></div>
+      </div>
+    </div>
+  </header>
+  <main class="sheet">
+    <div class="sheet-inner" id="readonlyBody">
+      <div class="loading"><i class="fas fa-spinner"></i>Loading…</div>
+    </div>
+  </main>
+</div>
+
+<!-- CONFIRM SUBMIT -->
+<div class="modal-bg" id="confirmModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-icon" id="confirmIcon"><i class="fas fa-lock"></i></div>
+    <div class="modal-title" id="confirmTitle">Lock this submission?</div>
+    <div class="modal-body" id="confirmBody"></div>
+    <div class="modal-actions">
+      <button class="btn btn-cancel" onclick="closeConfirm()">Go back</button>
+      <button class="btn btn-primary" id="confirmBtn" onclick="submitNow()"> Lock results</button>
+    </div>
+  </div>
+</div>
+
+<!-- ACCOUNT -->
+<div class="modal-bg" id="accountModal" onclick="if(event.target===this) closeAccount()">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Account">
+    <div class="modal-title">Account</div>
+    <div class="account-card">
+      <span class="avatar-btn" id="accountInitial" style="display:flex;align-items:center;justify-content:center;">J</span>
+      <div style="min-width:0;">
+        <div class="account-name" id="agentName">Agent</div>
+        <div class="account-id" id="agentSub">Presiding Officer</div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeAccount()">Close</button>
+      <button class="btn btn-danger-soft" onclick="closeAccount(); doLogout();"><i class="fas fa-sign-out-alt"></i> Sign out</button>
+    </div>
+  </div>
+</div>
+<!-- ============================================================ -->
+<!-- ACTIVE CONSENT GATE (TERMS & CONDITIONS) -->
+<!-- ============================================================ -->
+<div id="termsGate">
+  <div class="terms-card">
+    <div class="terms-header">
+      <div class="terms-title">Terms of Service</div>
+      <div class="terms-sub">Scroll to the bottom to accept</div>
+      <div class="terms-progress-track"><div class="terms-progress-bar" id="termsProgress"></div></div>
+    </div>
+    
+     <div class="terms-content" id="termsContent">
+      <p><strong>Last Updated:</strong> 17th November 2026<br>
+      <strong>Effective Date:</strong> 17th November 2026</p>
+
+      <p>Welcome to TallyHub. These Terms of Service ("Terms") govern your access to and use of the TallyHub platform, including our website (tallyhub.co.ke), mobile interfaces, and managed deployment services (collectively, the "Service").</p>
+      
+      <p>By accessing or using the Service, you agree to be bound by these Terms. If you are using the Service on behalf of a political party, candidate, or organization, you represent that you have the authority to bind such entity to these Terms.</p>
+
+      <h3>PART 1: TERMS OF SERVICE</h3>
+
+      <h4 style="color:var(--ink); font-size:13.5px; margin:12px 0 4px; font-weight:700;">1. Description of Service</h4>
+      <p>TallyHub provides a secure, real-time election tallying and data transmission platform. The Service includes Software as a Service (SaaS) dashboards (Admin, Presiding Agent, Aspirant) and optional Managed Deployment (provision of trained TallyHub Chief Agents, devices, and logistical support).</p>
+
+      <h4 style="color:var(--ink); font-size:13.5px; margin:12px 0 4px; font-weight:700;">2. Account Registration and Security</h4>
+      <ul>
+        <li><strong>Credentials:</strong> You are responsible for safeguarding your login credentials.</li>
+        <li><strong>Device Locking:</strong> To ensure data integrity, the Service enforces a strict device-locking policy. Accounts are bound to specific mobile devices. Attempting to share credentials across unauthorized devices will result in automatic access denial.</li>
+        <li><strong>Unauthorized Access:</strong> You agree not to bypass, hack, or attempt to reverse-engineer the platform's security protocols, including database Row Level Security (RLS), JWT verification, or Cloudflare DDoS shields.</li>
+      </ul>
+
+      <h4 style="color:var(--ink); font-size:13.5px; margin:12px 0 4px; font-weight:700;">3. User Responsibilities</h4>
+      <ul>
+        <li><strong>Accreditation (For Agents):</strong> If you are using the Service as a field agent, you must possess the legally required accreditation and badges from the Independent Electoral and Boundaries Commission (IEBC) and the respective political party.</li>
+        <li><strong>Data Accuracy:</strong> You agree to submit only accurate data as reflected on the official statutory forms. Falsifying data or uploading fraudulent forms is a strict violation and will result in immediate account termination.</li>
+        <li><strong>Upload Limits:</strong> To prevent tampering, statutory forms can only be replaced <strong>once</strong> by the submitting agent. Further changes require administrative intervention.</li>
+      </ul>
+
+      <h4 style="color:var(--ink); font-size:13.5px; margin:12px 0 4px; font-weight:700;">4. Service Availability and Disclaimers</h4>
+      <ul>
+        <li><strong>Network Dependency:</strong> While TallyHub incorporates offline-first caching, the Service is dependent on mobile network coverage. TallyHub is not liable for delays caused by network outages at polling stations.</li>
+        <li><strong>No Legal Certification:</strong> TallyHub is a tallying and transparency tool. The data generated does not replace the official declarations made by the IEBC Returning Officer.</li>
+      </ul>
+
+      <h4 style="color:var(--ink); font-size:13.5px; margin:12px 0 4px; font-weight:700;">5. Limitation of Liability</h4>
+      <p>To the maximum extent permitted by law, TallyHub shall not be liable for any indirect, incidental, or consequential damages, including lost profits, election losses, or data breaches caused by user negligence.</p>
+
+      <h3>PART 2: PRIVACY POLICY & DATA PROTECTION</h3>
+      <p>TallyHub is committed to protecting your data in compliance with the <strong>Kenya Data Protection Act (KDPA) 2019</strong>.</p>
+
+      <h4 style="color:var(--ink); font-size:13.5px; margin:12px 0 4px; font-weight:700;">1. Information We Collect</h4>
+      <ul>
+        <li><strong>User Data:</strong> Name, phone number, email address, position, and assigned geographic scopes.</li>
+        <li><strong>Device Data:</strong> Unique device identifiers for device-locking purposes.</li>
+        <li><strong>Election Data:</strong> Vote counts, total cast, rejected votes, and images of statutory forms.</li>
+        <li><strong>Technical Data:</strong> IP addresses and browser types (used for security).</li>
+      </ul>
+
+      <h4 style="color:var(--ink); font-size:13.5px; margin:12px 0 4px; font-weight:700;">2. How We Use Your Data</h4>
+      <p>To authenticate users, enforce device locks, aggregate live election results, detect anomalies, and communicate credentials via WhatsApp or SMS.</p>
+
+      <h4 style="color:var(--ink); font-size:13.5px; margin:12px 0 4px; font-weight:700;">3. Data Sharing and Disclosure</h4>
+      <p>Your submitted data is transmitted directly to the dashboard of the specific candidate/party you are deployed for. We use enterprise-grade providers (Supabase and Cloudflare) with strict data processing agreements. Data is encrypted in transit (TLS 1.3). We may disclose data if required by the IEBC, a court order, or to prevent election fraud.</p>
+
+      <h4 style="color:var(--ink); font-size:13.5px; margin:12px 0 4px; font-weight:700;">4. Data Security Architecture</h4>
+      <p>We implement defense-in-depth security including Row Level Security (RLS), JWT Verification, and Cloudflare Shield.</p>
+
+      <h4 style="color:var(--ink); font-size:13.5px; margin:12px 0 4px; font-weight:700;">5. Data Retention & Your Rights</h4>
+      <p>Election data is retained for <strong>90 days</strong> after the election to allow for audits. After this period, personal identifiers are anonymized. You have the right to access, rectify, or request deletion of your personal data. Contact: <strong>support@tallyhub.co.ke</strong>.</p>
+
+      <br>
+      <p style="text-align: center; font-weight: 700; color: var(--ink);">You must scroll to the very bottom of this text to accept the terms.</p>
+    </div>
+
+    <div class="terms-footer">
+      <button class="terms-btn" id="acceptTermsBtn" onclick="acceptTerms()" disabled>I Agree & Accept the Terms</button>
+    </div>
+  </div>
+</div>
+<!-- TOASTS -->
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<!-- LOADER -->
+<div class="app-loading-overlay" id="appLoader">
+  <div class="app-spinner"></div>
+  <div class="app-loading-text" id="appLoaderText">Connecting…</div>
+</div>
+
+<!-- SUCCESS -->
+<div class="success-overlay" id="successOverlay">
+  <div class="success-card">
+    <svg class="success-svg" viewBox="0 0 100 100" aria-hidden="true">
+      <rect class="success-bg" x="6" y="6" width="88" height="88" rx="28"/>
+      <path class="success-check" d="M30 51 L44 65 L71 36"/>
+    </svg>
+    <div class="success-title" id="successTitle">Results locked</div>
+    <div class="success-sub" id="successSub">Next, attach the form.</div>
+  </div>
+</div>
+
+<!-- UPLOAD OPTIONS -->
+<div class="modal-bg" id="uploadOptionsModal" style="z-index: 10005;">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="uploadModalTitle">
+    <div class="modal-icon"><i class="fas fa-file-image"></i></div>
+    <div class="modal-title" id="uploadModalTitle">Attach form</div>
+    <div class="modal-body" style="margin-bottom: 18px;">Take a clear, upright (portrait) photo of the signed statutory form.</div>
+    <input type="file" id="galleryInput" accept="image/*" style="display:none;" onchange="handleFormUpload(event)">
+    <button class="action-sheet-option" onclick="document.getElementById('galleryInput').click()">
+      <i class="fas fa-camera"></i>Choose Form
+    </button>
+    <button class="btn btn-later" style="width:100%;" onclick="closeUploadModal()">Later</button>
+  </div>
+</div>
+
+<!-- UPLOAD PREVIEW -->
+<div class="modal-bg" id="formPreviewModal" style="z-index: 10006;">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Confirm upload">
+    <div class="modal-title">Check the Form</div>
+    <div class="preview-wrap"><img id="previewImage" alt="Form preview"></div>
+    <div class="upload-status" id="uploadStatusText">Checking image…</div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="retakePhoto()">Retake</button>
+      <button class="btn btn-primary" id="confirmUploadBtn" onclick="executeFormUpload()" disabled><i class="fas fa-cloud-upload-alt"></i> Upload</button>
+    </div>
+  </div>
+</div>
+
+<!-- IMAGE VIEWER -->
+<div class="modal-bg" id="imageViewerModal" style="z-index: 10007;" onclick="if(event.target===this) this.classList.remove('active')">
+  <div class="viewer-inner">
+    <img id="imageViewerImg" src="" alt="Statutory form">
+    <button class="btn btn-ghost" style="width:100%;" onclick="document.getElementById('imageViewerModal').classList.remove('active')"><i class="fas fa-times"></i> Close</button>
+  </div>
+</div>
+<!-- ============================================================
+     VERIFICATION TEMPLATES
+============================================================ -->
+<template id="tpl-gate-open">
+  <div class="gate-screen">
+    <div class="gate-icon"><i class="fas fa-door-open"></i></div>
+    <h2>Counting Locked</h2>
+    <p>You must open the voter register before you can verify supporters or start counting.</p>
+    <button class="gate-btn" onclick="openStreamRegister()">
+      <i class="fas fa-play-circle"></i> Open Voter Register
+    </button>
+  </div>
+</template>
+
+<template id="tpl-verify">
+  <div class="verify-container">
+    <div class="verify-header">
+      <div class="icon-wrap"><i class="fas fa-user-check"></i></div>
+      <h2>Voter Verification</h2>
+      <p>Enter the ID Number from the voter's ID card.</p>
+    </div>
+
+    <div class="verify-counter">
+      <div class="stat-block">
+        <div class="stat-num" id="v-count">0</div>
+        <div class="stat-lbl">Verified</div>
+      </div>
+      <div class="divider"></div>
+      <div class="stat-block">
+        <div class="stat-num" style="color: var(--green);" id="v-total">0</div>
+        <div class="stat-lbl">Registered</div>
+      </div>
+    </div>
+
+    <div class="verify-input-box">
+      <i class="fas fa-id-card"></i>
+      <input type="text" id="voterIdInput" class="verify-input" placeholder="Enter ID Number" 
+             inputmode="numeric" autocomplete="off" 
+             onkeydown="if(event.key==='Enter') verifyVoter()">
+    </div>
+
+    <button class="verify-btn" id="verifyBtn" onclick="verifyVoter()">
+      <i class="fas fa-search"></i> Verify Voter
+    </button>
+
+    <div class="verify-result" id="verifyResult"></div>
+
+    <button class="verify-close-btn" onclick="closeStreamRegister()">
+      <i class="fas fa-lock"></i> Close Register & Start Counting
+    </button>
+  </div>
+</template>
+<script>
+// ================================================================
+//  SUPABASE INITIALIZATION
+// ================================================================
+const supabaseUrl = 'https://mqafninsctppbkpwwmxx.supabase.co';
+const supabaseKey = 'sb_publishable_ooW3EE91PVdXoXM7tdxwKw_r51RrZ2z';
+const db = window.supabase.createClient(supabaseUrl, supabaseKey);
+const PAGE = 1000;
+
+// Pull EVERY row of a query by paging with range()
+async function fetchAll(makeQuery) {
+  let all = [], from = 0;
+  while (true) {
+    const { data, error } = await makeQuery().range(from, from + PAGE - 1);
+    if (error) throw error;
+    all = all.concat(data || []);
+    if (!data || data.length < PAGE) break;
+    from += PAGE;
+  }
+  return all;
+}
+// 1. Register Service Worker
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').then(() => {
+    console.log('Offline Service Worker Registered');
+  });
+}
+
+// 2. Initialize Local Offline Storage
+const offlineStore = localforage.createInstance({ name: "TallyHubOffline" });
+
+// 3. Monitor Internet Connection
+window.addEventListener('online', () => {
+  toast('Back online. Syncing saved results…', 'success');
+  updateSyncPill();
+  loadCountingStatus();
+  syncOfflineData();
+  prefetchOfflineData();
+  syncOfflineVoters();
+  syncOfflineRegisters();
+});
+window.addEventListener('offline', () => {
+  toast('You are offline. Results will be saved on this phone.', 'error');
+  updateSyncPill();
+});
+
+// Helper to get/generate a unique device ID
+function getDeviceId() {
+  let devId = localStorage.getItem('tallyhub_device_id');
+  if (!devId) {
+    devId = 'DEV-' + Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
+    localStorage.setItem('tallyhub_device_id', devId);
+  }
+  return devId;
+}
+
+// ================================================================
+//  STATE & CONSTANTS
+// ================================================================
+var USER = null;
+var STREAMS = [];
+var STATUSES = {};
+var LOCKED_POSITIONS = []; 
+var SUBMISSION_OPEN = true;
+var currentStream = null;
+var currentPosition = null;
+var currentCandidates = [];
+var draftSaveTimer = null;
+var refreshTimer = null;
+var STREAM_MAX = 700;
+var isPoppingState = false;
+let syncing = false;   // prevents two syncs running at once
+
+const POSITIONS = ['President', 'Governor', 'Senator', 'MP', 'Women Rep', 'MCA'];
+const POSITION_ICONS = {
+  'President': 'fa-flag', 'Governor': 'fa-landmark', 'Senator': 'fa-scale-balanced',
+  'MP': 'fa-location-dot', 'Women Rep': 'fa-person-dress', 'MCA': 'fa-house'
+};
+const POSITION_SHORT = {
+  'President': 'Pres', 'Governor': 'Gov', 'Senator': 'Sen',
+  'MP': 'MP', 'Women Rep': 'WR', 'MCA': 'MCA'
+};
+
+window.FORMS = window.FORMS || {};
+
+// ---- small helpers ----
+function pad2(n) { return n < 10 ? '0' + n : String(n); }
+function isSubmitted(statuses, pos) { return !!(statuses && statuses[pos] && statuses[pos].status === 'submitted'); }
+function countSubmitted(code) {
+  var st = STATUSES[code] || {};
+  // Only count positions that are NOT locked
+  var activePositions = POSITIONS.filter(p => !LOCKED_POSITIONS.includes(p));
+  return activePositions.filter(p => isSubmitted(st, p)).length;
+}
+function hasForm(code, pos) { return !!(FORMS[code] && FORMS[code][pos]); }
+// Safe JS string argument inside an HTML onclick="" attribute
+function jsArg(s) { return escAttr(JSON.stringify(String(s == null ? '' : s))); }
+
+// Queue a vote AND persist the "submitted" status so it survives refresh
+async function queueVote(streamCode, position, payload, totalCast, rejected) {
+  await offlineStore.setItem('vote_' + streamCode + '_' + position, {
+    streamCode, position, payload, totalCast, rejected, type: 'vote'
+  });
+  clearDraft(streamCode, position);
+  if (!STATUSES[streamCode]) STATUSES[streamCode] = {};
+  STATUSES[streamCode][position] = { status: 'submitted', pending: true };
+  await offlineStore.setItem('cached_statuses', STATUSES);
+  updateSyncPill();
+}
+
+// Re-apply anything still waiting in the queue on top of server/cached state
+async function applyPendingQueue() {
+  const keys = await offlineStore.keys();
+  for (const k of keys) {
+    const it = await offlineStore.getItem(k);
+    if (!it || !it.type) continue;
+    if (it.type === 'vote') {
+      if (!STATUSES[it.streamCode]) STATUSES[it.streamCode] = {};
+      STATUSES[it.streamCode][it.position] = { status: 'submitted', pending: true };
+    }
+    if (it.type === 'form') {
+      FORMS[it.streamCode] = FORMS[it.streamCode] || {};
+      FORMS[it.streamCode][it.position] = true;
+    }
+  }
+}
+
+// How many votes/forms are waiting to sync on this device?
+async function pendingCount() {
+  const keys = await offlineStore.keys();
+  let n = 0;
+  for (const k of keys) {
+    if (!(k.startsWith('vote_') || k.startsWith('form_'))) continue;
+    const it = await offlineStore.getItem(k);
+    if (it && (it.type === 'vote' || it.type === 'form')) n++;
+  }
+  return n;
+}
+async function hasPending() { return (await pendingCount()) > 0; }
+
+// ================================================================
+//  SYNC STATUS PILL (replaces the always-on red dot)
+// ================================================================
+async function updateSyncPill() {
+  var pill = document.getElementById('syncPill');
+  var text = document.getElementById('syncText');
+  if (!pill || !text) return;
+  var state, label;
+  if (!navigator.onLine) { state = 'offline'; label = 'Offline'; }
+  else if (syncing) { state = 'syncing'; label = 'Syncing…'; }
+  else {
+    var n = 0;
+    try { n = await pendingCount(); } catch (e) {}
+    if (n > 0) { state = 'pending'; label = n + ' to sync'; }
+    else { state = 'synced'; label = 'Synced'; }
+  }
+  pill.className = 'sync-pill is-' + state;
+  text.textContent = label;
+}
+
+// Shared success overlay used by both the offline and weak-network paths
+function showQueuedSuccess(streamCode, position, btn, title, sub) {
+  btn.innerHTML = '<i class="fas fa-check-circle"></i> Saved on phone';
+  btn.classList.add('is-queued');
+
+  document.getElementById('successTitle').textContent = title;
+  document.getElementById('successSub').textContent = sub;
+  document.getElementById('successOverlay').classList.add('active');
+
+  setTimeout(() => {
+    document.getElementById('successOverlay').classList.remove('active');
+    btn.classList.remove('is-queued');
+    setTimeout(() => openUploadModal(streamCode, position), 300);
+  }, 2000);
+}
+
+async function updateHeartbeat() {
+  try {
+    const { data: { user } } = await db.auth.getUser();
+    if (user) {
+      await db.from('agents').update({ last_seen: new Date().toISOString() }).eq('auth_user_id', user.id);
+    }
+  } catch (e) { /* offline: ignore */ }
+}
+
+// ================================================================
+//  AUTH & INIT
+// ================================================================
+
+async function init() {
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+
+  // 1. GET USER (offline-safe)
+  let user = null;
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    user = session ? session.user : null;
+  } catch (e) { console.warn('Session check failed', e); }
+
+  if (!user && navigator.onLine) {
+    try {
+      const { data } = await db.auth.getUser();
+      user = data ? data.user : null;
+    } catch (e) { console.warn('getUser failed', e); }
+  }
+
+  const cachedProfile = await offlineStore.getItem('cached_user_profile');
+
+  if (!user) {
+    if (!navigator.onLine && cachedProfile) {
+      // continue with cached profile
+    } else if (!navigator.onLine) {
+      alert('You are offline and no cached profile exists. Connect to the internet to log in first.');
+      return;
+    } else {
+      window.location.href = 'index.html';
+      return;
+    }
+  }
+
+  // 2. FETCH AGENT PROFILE
+  let profile = null;
+  if (navigator.onLine && user) {
+    try {
+      const { data, error } = await db.from('agents').select('*').eq('auth_user_id', user.id).single();
+      if (data) {
+        profile = data;
+        await offlineStore.setItem('cached_user_profile', profile);
+      } else if (!cachedProfile) {
+        alert('Agent profile not found in database!\n\nError: ' + JSON.stringify(error));
+        window.location.href = 'index.html';
+        return;
+      }
+    } catch (e) { console.warn('Profile fetch failed, using cache', e); }
+  }
+
+  if (!profile) profile = cachedProfile;
+  if (!profile) {
+    alert('You are offline and no cached profile exists. Connect to the internet to log in first.');
+    return;
+  }
+
+  USER = profile;
+if (USER.role === 'gatekeeper') {
+  window.location.href = 'gatekeeper.html';
+  return;
+}
+  // --- 3. LOGIN GATE CHECK (Anti-Backdoor) ---
+  try {
+    if (navigator.onLine) {
+      const { data: configData } = await db.from('config').select('*').in('key', ['LoginGate', 'LoginGateOpensAt']);
+      const gateClosed = configData?.find(r => r.key === 'LoginGate')?.value === 'TRUE';
+      const opensAt = configData?.find(r => r.key === 'LoginGateOpensAt')?.value;
+
+      if (gateClosed && opensAt) {
+        const openTime = new Date(opensAt).getTime();
+        // If the current time is before the set open time, kick them out
+        if (Date.now() < openTime) {
+          await db.auth.signOut();
+          window.location.href = 'index.html';
+          return;
+        }
+      }
+    }
+  } catch(e) { 
+    console.warn("Gate check skipped due to network issue", e); 
+  }
+
+  // 4. Setup UI
+  var fullName = USER.name || 'Agent';
+  var initial = fullName.trim().charAt(0).toUpperCase();
+  document.getElementById('agentInitial').textContent = initial;
+  document.getElementById('accountInitial').textContent = initial;
+  document.getElementById('agentName').textContent = fullName;
+  document.getElementById('agentSub').textContent = 'Presiding Officer';
+
+  var h = new Date().getHours();
+  document.getElementById('pickerGreeting').textContent = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  document.getElementById('pickerName').textContent = fullName;
+
+  // 5. Load data
+  await loadStreams();
+  loadCountingStatus();
+  updateHeartbeat();
+  startAutoRefresh();
+  syncOfflineData();
+  updateSyncPill();
+}
+// ================================================================
+//  DATA LOADING (SUPABASE)
+// ================================================================
+async function loadStreams(silent) {
+  if (!silent) {
+    document.getElementById('appLoader').classList.add('active');
+    document.getElementById('appLoaderText').textContent = "Loading your streams…";
+  }
+
+  async function loadFromCache() {
+    const cachedStreams = await offlineStore.getItem('cached_streams');
+    if (!cachedStreams) return false;
+    STREAMS = cachedStreams;
+    STATUSES = (await offlineStore.getItem('cached_statuses')) || {};
+    window.FORMS = (await offlineStore.getItem('cached_forms')) || {};
+    LOCKED_POSITIONS = (await offlineStore.getItem('cached_locks')) || [];
+    await applyPendingQueue();
+    renderStreams();
+    return true;
+  }
+
+  try {
+    if (!navigator.onLine) {
+      if (await loadFromCache()) return;
+      throw new Error("No saved streams on this phone yet. Connect to the internet once to download them.");
+    }
+    const { data: streamsData, error: streamErr } = await db.from('streams')
+      .select('code, stream_number, centre_id, ward_id, constituency_id, county_id, centres(name)')
+      .in('code', USER.assigned_streams || []);
+    if (streamErr) throw streamErr;
+
+    // ================================================================
+    // NEW: FETCH POSITION LOCKS (Includes County, Constituency, and Ward)
+    // ================================================================
+    if (streamsData && streamsData.length > 0) {
+        const targetConstId = streamsData[0].constituency_id;
+        const targetWardId = streamsData[0].ward_id;
+        const targetCountyId = streamsData[0].county_id;
+        
+        const { data: locksData } = await db.from('position_locks')
+            .select('position')
+            .eq('is_locked', true)
+            .in('scope_id', [targetCountyId, targetConstId, targetWardId]); // Now checks all 3 levels!
+
+        if (locksData && locksData.length > 0) {
+            LOCKED_POSITIONS = locksData.map(l => l.position);
+        } else {
+            LOCKED_POSITIONS = [];
+        }
+        await offlineStore.setItem('cached_locks', LOCKED_POSITIONS);
+    }
+    // CHANGED: also download the vote numbers so results can be viewed offline
+    const existingResults = await fetchAll(() => db.from('results')
+      .select('stream_code, position, candidate_code, votes, submitted_by, created_at, total_votes_cast, rejected_votes')
+      .in('stream_code', USER.assigned_streams || [])
+      .order('id'));
+
+    let existingForms = [];
+    try {
+      existingForms = await fetchAll(() => db.from('form_photos')
+        .select('stream_code, position')
+        .in('stream_code', USER.assigned_streams || [])
+        .order('stream_code').order('position'));
+    } catch (e) { console.warn("Could not load forms:", e); }
+
+    STREAMS = (streamsData || []).map(s => ({
+      code: s.code,
+      centreId: s.centre_id,
+      centreName: s.centres ? s.centres.name : 'Unknown Centre',
+      streamNumber: s.stream_number,
+      wardId: s.ward_id
+    })).sort((a, b) => a.streamNumber - b.streamNumber);
+
+    STATUSES = {};
+    STREAMS.forEach(st => {
+      STATUSES[st.code] = {};
+      POSITIONS.forEach(pos => {
+        const done = existingResults && existingResults.find(r => r.stream_code === st.code && r.position === pos);
+        STATUSES[st.code][pos] = done ? { status: 'submitted' } : { status: 'pending' };
+      });
+    });
+
+    window.FORMS = {};
+    existingForms.forEach(f => {
+      if (!FORMS[f.stream_code]) FORMS[f.stream_code] = {};
+      FORMS[f.stream_code][f.position] = true;
+    });
+
+    // NEW: save every submitted result on the phone so it can be viewed offline
+    const resultsByKey = {};
+    existingResults.forEach(r => {
+      const k = r.stream_code + '_' + r.position;
+      (resultsByKey[k] = resultsByKey[k] || []).push(r);
+    });
+    for (const k in resultsByKey) await offlineStore.setItem('cached_result_' + k, resultsByKey[k]);
+
+    await applyPendingQueue();
+    await offlineStore.setItem('cached_streams', STREAMS);
+    await offlineStore.setItem('cached_statuses', STATUSES);
+    await offlineStore.setItem('cached_forms', FORMS);
+
+    renderStreams();
+    prefetchOfflineData();
+
+  } catch (e) {
+    console.error("Load Streams Error:", e);
+    let usedCache = false;
+    try { usedCache = await loadFromCache(); } catch (_) {}
+    if (!usedCache && !silent) toast(e.message || 'Connection error.', 'error');
+  } finally {
+    if (!silent) document.getElementById('appLoader').classList.remove('active');
+  }
+}
+let prefetching = false;
+
+async function prefetchOfflineData(force) {
+  if (prefetching || !navigator.onLine || !USER || !STREAMS.length) return;
+
+  const last = await offlineStore.getItem('prefetch_done_at');
+  if (!force && last && (Date.now() - last) < 6 * 60 * 60 * 1000) return;
+
+  prefetching = true;
+  let failures = 0;
+  const photoUrls = new Set();
+
+  try {
+    // --- 1. CACHE REGISTERED VOTERS ---
+    const codes = STREAMS.map(s => s.code);
+    const { data: regs, error: regErr } = await db.from('streams')
+      .select('code, registered_voters').in('code', codes);
+    if (regErr) failures++;
+    else for (const r of (regs || [])) {
+      await offlineStore.setItem('cached_reg_' + r.code, r.registered_voters || 0);
+    }
+
+    // --- 2. CACHE CANDIDATES (Existing Logic) ---
+    const tasks = [];
+    STREAMS.forEach(st => POSITIONS.forEach(pos => tasks.push({ code: st.code, pos })));
+
+    let i = 0;
+    async function worker() {
+      while (i < tasks.length) {
+        const t = tasks[i++];
+        try {
+          const { data: cands, error } = await db.rpc('get_candidates_for_stream', {
+            p_stream_code: t.code, p_position: t.pos
+          });
+          if (error) throw error;
+          const list = (cands || []).map(c => ({ ...c, photo_url: normalizeImageUrl(c.photo_url) }));
+          await offlineStore.setItem('cached_cands_' + t.code + '_' + t.pos, list);
+          list.forEach(c => { if (c.photo_url) photoUrls.add(c.photo_url); });
+        } catch (e) {
+          failures++;
+          console.warn('Prefetch failed for', t.code, t.pos, e.message || e);
+        }
+      }
+    }
+    await Promise.all([worker(), worker(), worker(), worker()]);
+
+    // --- 3. CACHE PHOTO IMAGES ---
+    await Promise.all([...photoUrls].map(url => new Promise(res => {
+      const img = new Image();
+      img.onload = img.onerror = () => res();
+      img.src = url;
+    })));
+
+    // ================================================================
+    // --- 4. NEW: CACHE VOTER REGISTERS (Only if verification is ON) ---
+    // ================================================================
+    try {
+      const { data: county } = await db.from('counties')
+        .select('verify_supporters')
+        .eq('id', USER.county_id)
+        .single();
+
+      if (county && county.verify_supporters) {
+        console.log('[Prefetch] Verification enabled. Caching voters...');
+        let totalVoters = 0;
+
+        for (const stream of STREAMS) {
+          try {
+            const { data: voters, error: vErr } = await db.rpc('get_stream_voters', {
+              p_stream_code: stream.code
+            });
+            
+            if (vErr) throw vErr;
+            
+            const voterList = voters || [];
+            await offlineStore.setItem('cached_voters_' + stream.code, voterList);
+            totalVoters += voterList.length;
+            
+            console.log(`✅ Cached ${voterList.length} voters for ${stream.code}`);
+          } catch (vErr) {
+            failures++;
+            console.warn('Voter cache failed for', stream.code, vErr.message);
+          }
+        }
+        console.log(`[Prefetch] Total voters cached: ${totalVoters}`);
+      } else {
+        console.log('[Prefetch] Verification disabled for this county. Skipping voter cache.');
+      }
+    } catch (voterErr) {
+      console.warn('[Prefetch] Could not cache voters:', voterErr);
+    }
+    // ================================================================
+
+    if (failures === 0) {
+      await offlineStore.setItem('prefetch_done_at', Date.now());
+      toast('Ready to work offline.', 'success');
+    } else {
+      toast('Some data didn’t download. Retrying later.', 'info');
+    }
+  } catch (e) {
+    console.warn('Prefetch error', e);
+  } finally {
+    prefetching = false;
+  }
+}
+
+async function loadCountingStatus() {
+  const prev = SUBMISSION_OPEN;
+  try {
+    if (!navigator.onLine) throw new Error('offline');
+    const { data, error } = await db.from('config')
+      .select('value').eq('key', 'SubmissionOpen').single();
+    if (error || !data) throw error || new Error('no config data');
+    SUBMISSION_OPEN = (data.value === 'TRUE');
+    await offlineStore.setItem('cached_submission_open', SUBMISSION_OPEN);
+  } catch (e) {
+    const cached = await offlineStore.getItem('cached_submission_open');
+    SUBMISSION_OPEN = (cached === null || cached === undefined) ? true : cached;
+  }
+
+  document.getElementById('closedBanner').classList.toggle('active', !SUBMISSION_OPEN);
+
+  if (SUBMISSION_OPEN !== prev) {
+    if (document.getElementById('screenPositions').classList.contains('active') && currentStream) {
+      isPoppingState = true;
+      goToPositions(currentStream.code);
+      isPoppingState = false;
+    } else if (document.getElementById('screenStreams').classList.contains('active')) {
+      renderStreams();
+    }
+  }
+}
+
+// ================================================================
+//  SVG BUILDERS
+// ================================================================
+function ringSVG(done, total, label) {
+  var C = 2 * Math.PI * 16;
+  var fill = done > 0
+    ? '<circle cx="20" cy="20" r="16" class="ring-fill" stroke-dasharray="' + (C * done / total).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 20 20)"/>'
+    : '';
+  return '<svg class="ring" width="42" height="42" viewBox="0 0 40 40" role="img" aria-label="' + done + ' of ' + total + ' submitted">' +
+    '<circle cx="20" cy="20" r="16" class="ring-track"/>' + fill +
+    '<text x="20" y="24.5" text-anchor="middle" class="ring-text">' + esc(label) + '</text></svg>';
+}
+
+// Six-segment half gauge: one segment per position, in POSITIONS order
+function gaugeSVG(states, done) {
+  var R = 80, cx = 100, cy = 100, gap = 9;
+  function pt(deg) {
+    var r = deg * Math.PI / 180;
+    return (cx + R * Math.cos(r)).toFixed(2) + ' ' + (cy + R * Math.sin(r)).toFixed(2);
+  }
+  
+  // Calculate the angle step based on the number of active states (e.g., 5 or 6)
+  var angleStep = 180 / states.length;
+  
+  var paths = states.map(function (s, i) {
+    var a1 = 180 + i * angleStep + gap / 2; 
+    var a2 = 180 + (i + 1) * angleStep - gap / 2;
+    return '<path class="seg seg-' + s + '" d="M ' + pt(a1) + ' A ' + R + ' ' + R + ' 0 0 1 ' + pt(a2) + '"/>';
+  }).join('');
+  
+  // FIX: Use states.length instead of hardcoded 6
+  return '<svg class="gauge" viewBox="0 0 200 112" role="img" aria-label="' + done + ' of ' + states.length + ' positions submitted">' + paths +
+    '<text x="100" y="88" text-anchor="middle" class="g-num">' + done + '/' + states.length + '</text>' +
+    '<text x="100" y="106" text-anchor="middle" class="g-lbl">positions submitted</text></svg>';
+}
+
+function renderStreams() {
+  var el = document.getElementById('streamList');
+  var pickerSub = document.getElementById('pickerSub');
+  var countEl = document.getElementById('streamCount');
+
+  var centres = [...new Set(STREAMS.map(s => s.centreName))];
+  var multiCentre = centres.length > 1;
+
+  if (pickerSub) {
+    pickerSub.textContent = STREAMS.length
+      ? STREAMS.length + (STREAMS.length === 1 ? ' stream' : ' streams') + (multiCentre ? ' across ' + centres.length + ' centres' : ' · ' + centres[0])
+      : 'No streams assigned';
+  }
+
+  if (!STREAMS.length) {
+    document.getElementById('continueCard').innerHTML = '';
+    countEl.textContent = '';
+    el.innerHTML = '<div class="empty-state"><div class="icon-wrap"><i class="fas fa-inbox"></i></div><div class="title">No streams assigned</div><div class="sub">Ask your coordinator to assign you a stream, then tap Synced to refresh.</div></div>';
+    return;
+  }
+
+  // Calculate active positions globally for this agent
+  var activeSeats = POSITIONS.filter(p => !LOCKED_POSITIONS.includes(p));
+  var activeSeatsCount = activeSeats.length;
+  
+  var completeCount = STREAMS.filter(st => countSubmitted(st.code) === activeSeatsCount).length;
+  countEl.textContent = completeCount + ' of ' + STREAMS.length + ' complete';
+
+  el.innerHTML = STREAMS.map(st => {
+    var submitted = countSubmitted(st.code);
+    // Use the active seats count, NOT POSITIONS.length
+    var total = activeSeatsCount; 
+    var complete = submitted === total;
+    var num = pad2(st.streamNumber);
+    var stStatus = STATUSES[st.code] || {};
+
+    // Map over ACTIVE seats only. The locked seats don't get a chip.
+    var chips = activeSeats.map(p => {
+      var s = stStatus[p];
+      var cls = 'todo', label = p + ': not submitted';
+      if (s && s.status === 'submitted') {
+        if (s.pending) { cls = 'queued'; label = p + ': saved on phone, waiting to sync'; }
+        else { cls = 'done'; label = p + ': submitted'; }
+      }
+      return '<span class="c-chip ' + cls + '" title="' + escAttr(label) + '">' + esc(POSITION_SHORT[p]) + '</span>';
+    }).join('');
+
+    var end = complete
+      ? '<span class="row-done"><i class="fas fa-check"></i> Done</span>'
+      : '<span class="row-count">' + submitted + '<small>/' + total + '</small></span>';
+
+    // Centre name only when the agent covers more than one centre
+    var centreLine = multiCentre ? '<div class="c-centre">' + esc(st.centreName) + '</div>' : '';
+
+    return '<button type="button" class="stream-row c-row' + (complete ? ' is-complete' : '') + '"' +
+        ' aria-label="Stream ' + num + ', ' + submitted + ' of ' + total + ' submitted"' +
+        ' onclick="goToPositions(' + jsArg(st.code) + ')">' +
+      '<span class="c-head">' +
+        '<span style="min-width:0;"><div class="c-title">Stream ' + num + '</div>' + centreLine + '</span>' +
+        end +
+      '</span>' +
+      '<span class="c-chips">' + chips + '</span>' +
+    '</button>';
+  }).join('');
+
+  renderContinueCard();
+}
+
+function renderContinueCard() {
+  var card = document.getElementById('continueCard');
+  
+  // Calculate active positions (ignoring locked ones)
+  var activePositions = POSITIONS.filter(p => !LOCKED_POSITIONS.includes(p));
+
+  // Prefer a stream already under way, then the first not finished
+  var target = STREAMS.find(st => { 
+    var n = countSubmitted(st.code); 
+    return n > 0 && n < activePositions.length; 
+  }) || STREAMS.find(st => countSubmitted(st.code) < activePositions.length);
+
+  if (!target) {
+    card.innerHTML = '<div class="all-done"><span class="tick"><i class="fas fa-check"></i></span>' +
+      '<div><div class="cc-title">All streams submitted</div><div class="cc-kicker">Check that every position has its form attached.</div></div></div>';
+    return;
+  }
+
+  var statuses = STATUSES[target.code] || {};
+  var done = countSubmitted(target.code);
+  
+  // Find the next active position that hasn't been submitted
+  var nextPos = activePositions.find(p => !isSubmitted(statuses, p));
+  
+  // Map states for ONLY the active positions
+  var states = activePositions.map(p => isSubmitted(statuses, p) ? 'done' : (p === nextPos ? 'next' : 'todo'));
+  var num = pad2(target.streamNumber);
+
+  // Labels for the gauge
+  var labels = activePositions.map((p, i) => '<span class="' + states[i] + '">' + POSITION_SHORT[p] + '</span>').join('');
+
+  var cta = SUBMISSION_OPEN && nextPos
+    ? '<button type="button" class="cta-green" onclick="goToEntry(' + jsArg(target.code) + ',' + jsArg(nextPos) + ')"><span>Enter ' + esc(nextPos) + ' results</span><span class="cta-arrow"><i class="fas fa-arrow-right"></i></span></button>'
+    : '<button type="button" class="cta-green" onclick="goToPositions(' + jsArg(target.code) + ')"><span>View Stream ' + num + '</span><span class="cta-arrow"><i class="fas fa-arrow-right"></i></span></button>';
+
+  card.innerHTML =
+    '<div><div class="cc-kicker">' + (done > 0 ? 'Continue' : 'Start') + '</div>' +
+    '<div class="cc-title">Stream ' + num + ' <small>· ' + esc(target.code) + '</small></div></div>' +
+    '<div class="gauge-wrap">' + gaugeSVG(states, done) + '</div>' +
+    '<div class="gauge-labels" aria-hidden="true">' + labels + '</div>' + cta;
+}
+function goToStreams() {
+  showScreen('screenStreams');
+  currentStream = null; currentPosition = null;
+  loadStreams(true);
+}
+
+async function goToPositions(streamCode) {
+  if (streamCode) currentStream = STREAMS.find(s => s.code === streamCode);
+  if (!currentStream) { goToStreams(); return; }
+
+  const code = currentStream.code;
+  const num = pad2(currentStream.streamNumber);
+  document.getElementById('posStreamName').textContent = 'Stream ' + num;
+  document.getElementById('posStreamCode').textContent = code + ' · ' + currentStream.centreName;
+  const posList = document.getElementById('positionList');
+
+  // ================================================================
+  // 1. VERIFICATION GATE (if county has verify_supporters = true)
+  // ================================================================
+  let requiresVerification = false;
+  try {
+    const { data: county } = await db.from('counties')
+      .select('verify_supporters')
+      .eq('id', USER.county_id)
+      .single();
+    requiresVerification = county?.verify_supporters === true;
+  } catch (e) { console.warn('County check failed', e); }
+
+  if (requiresVerification) {
+    // ---- Check LOCAL state first (so offline close works) ----
+    const localOpen = await offlineStore.getItem('local_open_' + code);
+    const localClose = await offlineStore.getItem('local_close_' + code);
+
+    let openedAt = localOpen;
+    let closedAt = localClose;
+
+    // ---- Fall back to server state if no local state exists ----
+    if (!openedAt && !closedAt) {
+      try {
+        const { data: session } = await db.from('streams')
+          .select('register_opened_at, register_closed_at')
+          .eq('code', code)
+          .single();
+        openedAt = session?.register_opened_at;
+        closedAt = session?.register_closed_at;
+      } catch (e) { console.warn('Server session check failed', e); }
+    }
+
+    // ---- STATE 1: Register NOT opened → gate screen ----
+    if (!openedAt) {
+      posList.innerHTML = document.getElementById('tpl-gate-open').innerHTML;
+      setHeroLabels('gate');
+      document.getElementById('posFormTag').style.display = 'none';
+      document.getElementById('posSegBar').innerHTML = '';
+      showScreen('screenPositions');
+      return;
+    }
+
+    // ---- STATE 2: Opened, not closed → verification screen ----
+    if (openedAt && !closedAt) {
+      posList.innerHTML = document.getElementById('tpl-verify').innerHTML;
+
+      const voters = await offlineStore.getItem('cached_voters_' + code) || [];
+      const verifiedCount = voters.filter(v => v.has_voted).length;
+
+      document.getElementById('v-count').textContent = verifiedCount;
+      document.getElementById('v-total').textContent = voters.length;
+
+      setHeroLabels('verify', { verified: verifiedCount, registered: voters.length });
+      document.getElementById('posFormTag').style.display = 'none';
+      document.getElementById('posSegBar').innerHTML = '';
+      showScreen('screenPositions');
+
+      setTimeout(() => document.getElementById('voterIdInput')?.focus(), 300);
+      return;
+    }
+
+    // ---- STATE 3: Register closed → fall through to tally ----
+  }
+
+  // ================================================================
+  // 2. TALLY SCREEN
+  // ================================================================
+  var statuses = STATUSES[code] || {};
+  var done = countSubmitted(code);
+
+  // Active positions exclude locked (Direct Ticket) seats
+  var activePositions = POSITIONS.filter(p => !LOCKED_POSITIONS.includes(p));
+
+  var formsMissing = activePositions.filter(p => isSubmitted(statuses, p) && !hasForm(code, p)).length;
+  var nextPos = SUBMISSION_OPEN ? activePositions.find(p => !isSubmitted(statuses, p)) : null;
+
+  // Update the hero (label + counter + section title)
+  setHeroLabels('tally', { done: done, total: activePositions.length });
+
+  var tag = document.getElementById('posFormTag');
+  if (formsMissing) {
+    tag.textContent = formsMissing + (formsMissing === 1 ? ' form missing' : ' forms missing');
+    tag.style.display = '';
+  } else if (activePositions.length > 0 && done === activePositions.length) {
+    tag.textContent = 'Complete';
+    tag.style.display = '';
+  } else {
+    tag.style.display = 'none';
+  }
+
+  document.getElementById('posSegBar').innerHTML = activePositions.map(p =>
+    '<span class="' + (isSubmitted(statuses, p) ? 'done' : (p === nextPos ? 'next' : '')) + '"></span>'
+  ).join('');
+
+  document.getElementById('positionList').innerHTML = POSITIONS.map(pos => {
+    var hit = statuses[pos] || { status: 'pending' };
+    var submitted = hit.status === 'submitted';
+    var icon = '<span class="pos-icon"><i class="fas ' + (POSITION_ICONS[pos] || 'fa-user') + '"></i></span>';
+    var name = '<span class="pos-name">' + esc(pos) + '</span>';
+    var c = jsArg(code), p = jsArg(pos);
+
+    // ---- LOCKED POSITION (Direct Ticket) ----
+    if (LOCKED_POSITIONS.includes(pos)) {
+      return '<div class="pos-row is-locked" style="background:var(--danger-soft); border-color:var(--danger); opacity:1;">' +
+        '<button type="button" class="pos-main" onclick="toast(\'Position Locked: This seat is unopposed.\', \'error\')">' + icon +
+        '<span class="pos-info">' + name +
+          '<span class="pos-meta" style="color:var(--danger); font-weight:700;">Position Locked (Unopposed)</span>' +
+        '</span>' +
+        '<span class="pos-end" style="color:var(--danger); font-size:16px;"><i class="fas fa-lock"></i></span></button></div>';
+    }
+
+    // ---- SUBMITTED ----
+    if (submitted) {
+      var formOk = hasForm(code, pos);
+      var meta = hit.pending
+        ? 'Saved on phone · waiting to sync'
+        : (formOk ? 'Submitted · form attached' : 'Submitted · form missing');
+
+      if (formOk) {
+        return '<div class="pos-row is-done">' +
+          '<button type="button" class="pos-main" onclick="goToReadonly(' + c + ',' + p + ')">' + icon +
+          '<span class="pos-info">' + name + '<span class="pos-meta">' + meta + '</span></span>' +
+          '<span class="pos-check" aria-label="Complete"><i class="fas fa-check"></i></span></button></div>';
+      }
+      return '<div class="pos-row is-form">' +
+        '<button type="button" class="pos-main" onclick="goToReadonly(' + c + ',' + p + ')">' + icon +
+        '<span class="pos-info">' + name + '<span class="pos-meta">' + meta + '</span></span></button>' +
+        '<button type="button" class="pos-attach" onclick="openUploadModal(' + c + ',' + p + ')"><i class="fas fa-camera"></i> Attach</button></div>';
+    }
+
+    // ---- SUBMISSION CLOSED ----
+    if (!SUBMISSION_OPEN) {
+      return '<div class="pos-row is-locked">' +
+        '<button type="button" class="pos-main" onclick="toast(\'Submission is closed.\', \'error\')">' + icon +
+        '<span class="pos-info">' + name + '<span class="pos-meta">Submission closed</span></span>' +
+        '<span class="pos-end"><i class="fas fa-lock"></i></span></button></div>';
+    }
+
+    // ---- NEXT UP ----
+    if (pos === nextPos) {
+      return '<div class="pos-row is-next">' +
+        '<button type="button" class="pos-main" onclick="goToEntry(' + c + ',' + p + ')">' + icon +
+        '<span class="pos-info">' + name + '<span class="pos-meta">Next up</span></span>' +
+        '<span class="pos-enter">Enter</span></button></div>';
+    }
+
+    // ---- TODO ----
+    return '<div class="pos-row is-todo">' +
+      '<button type="button" class="pos-main" onclick="goToEntry(' + c + ',' + p + ')">' + icon +
+      '<span class="pos-info">' + name + '<span class="pos-meta">Not entered yet</span></span>' +
+      '<span class="pos-end"><i class="fas fa-chevron-right"></i></span></button></div>';
+  }).join('');
+
+  showScreen('screenPositions');
+}
+// ================================================================
+//  ENTRY FORM
+// ================================================================
+async function goToEntry(streamCode, position) {
+  if (STATUSES[streamCode] && STATUSES[streamCode][position]?.status === 'submitted') {
+    goToReadonly(streamCode, position);
+    return;
+  }
+
+  currentStream = STREAMS.find(s => s.code === streamCode);
+  if (!currentStream) { goToStreams(); return; }
+  currentPosition = position;
+  var num = pad2(currentStream.streamNumber);
+
+  document.getElementById('entryTitle').textContent = position;
+  document.getElementById('entrySub').textContent = 'Stream ' + num + ' · ' + currentStream.code;
+  document.getElementById('candidateEntryList').innerHTML = '<div class="loading"><i class="fas fa-spinner"></i>Loading candidates…</div>';
+  document.getElementById('draftPill').style.display = 'none';
+  showScreen('screenEntry');
+
+  document.getElementById('entryTotalCast').value = '';
+  document.getElementById('entryRejected').value = '';
+  document.getElementById('entryValidVotes').textContent = '0';
+  calculateTurnout();
+
+  // 1. Registered voters (network → cache)
+  let regVoters = 0;
+  try {
+    if (!navigator.onLine) throw new Error('offline');
+    const { data: streamData, error: regErr } = await db.from('streams')
+      .select('registered_voters').eq('code', streamCode).single();
+    if (regErr || !streamData) throw regErr || new Error('no data');
+    regVoters = streamData.registered_voters || 0;
+    await offlineStore.setItem('cached_reg_' + streamCode, regVoters);
+  } catch (e) {
+    const cachedReg = await offlineStore.getItem('cached_reg_' + streamCode);
+    regVoters = cachedReg || 0;
+  }
+  document.getElementById('entryRegVoters').textContent = 'Registered: ' + Number(regVoters).toLocaleString();
+
+  // 2. Candidates (network → cache)
+  const cacheKey = 'cached_cands_' + streamCode + '_' + position;
+  try {
+    const { data: cands, error } = await db.rpc('get_candidates_for_stream', {
+      p_stream_code: streamCode,
+      p_position: position
+    });
+    if (error) throw error;
+    currentCandidates = (cands || []).map(c => ({ ...c, photo_url: normalizeImageUrl(c.photo_url) }));
+    await offlineStore.setItem(cacheKey, currentCandidates);
+    renderEntryForm();
+  } catch (e) {
+    console.warn("Network failed for candidates. Loading from cache.", e.message);
+    const cachedCands = await offlineStore.getItem(cacheKey);
+    if (cachedCands) {
+      currentCandidates = cachedCands;
+      renderEntryForm();
+    } else {
+      document.getElementById('candidateEntryList').innerHTML = '<div class="empty-state"><div class="icon-wrap"><i class="fas fa-wifi"></i></div><div class="title">Candidates not downloaded</div><div class="sub">Connect to the internet once to load this position. After that it works offline.</div></div>';
+    }
+  }
+}
+
+function renderEntryForm() {
+  if (!currentCandidates.length) {
+    document.getElementById('candidateEntryList').innerHTML = '<div class="empty-state"><div class="title">No candidates for this position</div><div class="sub">Contact your coordinator.</div></div>';
+    return;
+  }
+
+  var draft = loadDraft(currentStream.code, currentPosition);
+  // Supports both the new draft shape {v, cast, rej} and the old flat {code: votes}
+  var draftVotes = draft ? (draft.v || draft) : null;
+
+  var html = currentCandidates.map(c => {
+    var hasVal = draftVotes && draftVotes[c.code] !== undefined && draftVotes[c.code] !== null;
+    var val = hasVal ? String(draftVotes[c.code]) : '';
+    var cls = val !== '' ? ' has-vote' : ' missing';
+    var initial = c.name ? c.name.charAt(0).toUpperCase() : '?';
+    var photoHtml = esc(initial) + (c.photo_url ? '<img src="' + escAttr(c.photo_url) + '" alt="" onerror="this.remove()">' : '');
+
+    return '<div class="candidate-entry' + cls + '" data-code="' + escAttr(c.code) + '">' +
+      '<div class="entry-avatar">' + photoHtml + '</div>' +
+      '<div class="candidate-entry-info"><div class="candidate-entry-name">' + esc(c.name) + '</div><div class="candidate-entry-party">' + esc(c.party) + '</div></div>' +
+      '<input type="number" inputmode="numeric" min="0" max="700" class="vote-input" placeholder="—" aria-label="Votes for ' + escAttr(c.name) + '" value="' + escAttr(val) + '" oninput="onVoteInput(this)" onfocus="this.select()"></div>';
+  }).join('');
+
+  document.getElementById('candidateEntryList').innerHTML = html;
+
+  if (draft && draft.v) {
+    if (draft.cast != null && draft.cast !== '') document.getElementById('entryTotalCast').value = draft.cast;
+    if (draft.rej != null && draft.rej !== '') document.getElementById('entryRejected').value = draft.rej;
+  }
+  document.getElementById('draftPill').style.display = draft ? '' : 'none';
+
+  calculateTurnout(); // also refreshes totals
+}
+
+function onVoteInput(input) {
+  var v = parseInt(input.value.replace(/[^0-9]/g, ''), 10);
+  if (isNaN(v)) v = null;
+  if (v !== null && v > STREAM_MAX) v = STREAM_MAX;
+  input.value = v === null ? '' : String(v);
+
+  var row = input.closest('.candidate-entry');
+  if (v !== null) { row.classList.add('has-vote'); row.classList.remove('missing'); }
+  else { row.classList.remove('has-vote'); row.classList.add('missing'); }
+
+  updateEntryTotal();
+  scheduleDraftSave();
+}
+
+function calculateTurnout() {
+  var castInput = document.getElementById('entryTotalCast');
+  var rejInput = document.getElementById('entryRejected');
+  var totalCast = parseInt(castInput.value) || 0;
+  var rejected = parseInt(rejInput.value) || 0;
+  var registered = parseInt(document.getElementById('entryRegVoters').textContent.replace(/[^0-9]/g, '')) || 0;
+  var note = document.getElementById('turnoutNote');
+
+  var overReg = totalCast > registered && registered > 0;
+  var overCast = rejected > totalCast && rejInput.value !== '';
+  castInput.classList.toggle('error', overReg);
+  rejInput.classList.toggle('error', overCast);
+
+  if (overReg) { note.textContent = 'Total cast is higher than the ' + registered + ' registered voters.'; note.classList.add('show'); }
+  else if (overCast) { note.textContent = 'Rejected votes can’t be more than total cast.'; note.classList.add('show'); }
+  else { note.textContent = ''; note.classList.remove('show'); }
+
+  var valid = totalCast - rejected;
+  if (valid < 0) valid = 0;
+  document.getElementById('entryValidVotes').textContent = valid;
+
+  updateEntryTotal();
+}
+
+function updateEntryTotal() {
+  var inputs = document.querySelectorAll('#candidateEntryList .vote-input');
+  var candidateSum = 0;
+  var filled = 0;
+  inputs.forEach(inp => {
+    if (inp.value.trim() !== '') { filled++; candidateSum += parseInt(inp.value, 10) || 0; }
+  });
+
+  var totalCast = parseInt(document.getElementById('entryTotalCast').value) || 0;
+  var rejected = parseInt(document.getElementById('entryRejected').value) || 0;
+  var validVotes = Math.max(0, totalCast - rejected);
+
+  var totalEl = document.getElementById('entryTotal');
+  var refEl = document.getElementById('entryTotalRef');
+  var checkEl = document.getElementById('entryCheck');
+  var submitBtn = document.getElementById('submitBtn');
+
+  totalEl.textContent = candidateSum;
+  refEl.textContent = totalCast > 0 ? '/ ' + validVotes + ' valid' : '';
+  totalEl.classList.remove('ok', 'bad');
+  submitBtn.classList.remove('is-anomaly');
+
+  var mathMatches = (candidateSum === validVotes);
+  var allFieldsFilled = inputs.length > 0 && (filled === inputs.length);
+
+  if (allFieldsFilled && totalCast > 0) {
+    submitBtn.disabled = false;
+    if (mathMatches) {
+      submitBtn.innerHTML = '<i class="fas fa-lock"></i> Submit &amp; lock';
+      totalEl.classList.add('ok');
+      checkEl.classList.remove('show');
+    } else {
+      // Anomaly: totals don't match, still allowed (flagged)
+      submitBtn.innerHTML = '<i class="fas fa-exclamation-triangle"></i> Submit as anomaly';
+      submitBtn.classList.add('is-anomaly');
+      totalEl.classList.add('bad');
+      checkEl.textContent = 'Candidate total is ' + (candidateSum > validVotes ? (candidateSum - validVotes) + ' more' : (validVotes - candidateSum) + ' less') + ' than valid votes. It will be flagged as an anomaly.';
+      checkEl.classList.add('show');
+    }
+  } else {
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-lock"></i> Submit &amp; lock';
+    checkEl.classList.remove('show');
+  }
+}
+
+// ================================================================
+//  DRAFT SAVING (now keeps zeros and turnout)
+// ================================================================
+function draftKey(code, pos) { return 'draft_' + code + '_' + pos; }
+function scheduleDraftSave() {
+  if (draftSaveTimer) clearTimeout(draftSaveTimer);
+  draftSaveTimer = setTimeout(saveDraftFromForm, 400);
+}
+function saveDraftFromForm() {
+  if (!currentStream || !currentPosition) return;
+  if (!document.getElementById('screenEntry').classList.contains('active')) return;
+  var votes = {};
+  var any = false;
+  document.querySelectorAll('#candidateEntryList .vote-input').forEach(inp => {
+    var code = inp.closest('.candidate-entry').getAttribute('data-code');
+    if (inp.value.trim() === '') return;
+    var n = parseInt(inp.value, 10);
+    if (!isNaN(n)) { votes[code] = n; any = true; }
+  });
+  var cast = document.getElementById('entryTotalCast').value.trim();
+  var rej = document.getElementById('entryRejected').value.trim();
+  if (any || cast !== '' || rej !== '') {
+    localStorage.setItem(draftKey(currentStream.code, currentPosition), JSON.stringify({ v: votes, cast: cast, rej: rej }));
+  } else {
+    localStorage.removeItem(draftKey(currentStream.code, currentPosition));
+  }
+}
+function loadDraft(code, pos) { try { return JSON.parse(localStorage.getItem(draftKey(code, pos))); } catch (e) { return null; } }
+function clearDraft(code, pos) { localStorage.removeItem(draftKey(code, pos)); }
+
+// ================================================================
+//  SUBMIT
+// ================================================================
+function confirmSubmit() {
+  var votes = collectVotes();
+  var total = votes.reduce((s, v) => s + v.votes, 0);
+  var num = pad2(currentStream.streamNumber);
+  var anomaly = document.getElementById('submitBtn').classList.contains('is-anomaly');
+
+  document.getElementById('confirmTitle').textContent = 'Lock ' + currentPosition + ' results?';
+  document.getElementById('confirmIcon').className = 'modal-icon' + (anomaly ? ' danger' : '');
+  document.getElementById('confirmIcon').innerHTML = anomaly ? '<i class="fas fa-exclamation-triangle"></i>' : '<i class="fas fa-lock"></i>';
+  document.getElementById('confirmBody').innerHTML =
+    'Stream <strong>' + esc(num) + '</strong> · ' + esc(currentStream.centreName) + '<br>' +
+    'Total votes: <strong>' + total + '</strong>' +
+    (anomaly ? '<br>This will be flagged as an anomaly.' : '') +
+    '<div class="warn-line"><i class="fas fa-lock"></i> You can’t change these results after locking.</div>';
+
+  document.getElementById('confirmModal').classList.add('active');
+}
+function closeConfirm() { document.getElementById('confirmModal').classList.remove('active'); }
+
+function collectVotes() {
+  return [].map.call(document.querySelectorAll('#candidateEntryList .vote-input'), inp => ({
+    candidate_code: inp.closest('.candidate-entry').getAttribute('data-code'),
+    votes: parseInt(inp.value, 10) || 0
+  }));
+}
+
+async function submitNow() {
+  closeConfirm();
+  var btn = document.getElementById('submitBtn');
+  btn.disabled = true;
+
+  var streamCode = currentStream.code;
+  var position = currentPosition;
+  var payload = collectVotes();
+  var totalCast = parseInt(document.getElementById('entryTotalCast').value) || 0;
+  var rejected = parseInt(document.getElementById('entryRejected').value) || 0;
+
+  // Double check locally before sending
+  if (LOCKED_POSITIONS.includes(position)) {
+      toast('Position Locked: This seat is unopposed.', 'error');
+      goToPositions(streamCode);
+      return;
+  }
+
+  // ---------- OFFLINE ----------
+  if (!navigator.onLine) {
+    btn.innerHTML = '<i class="fas fa-save"></i> Saving on phone…';
+    await queueVote(streamCode, position, payload, totalCast, rejected);
+    showQueuedSuccess(streamCode, position, btn, 'Saved on this phone', 'It will sync automatically when you’re back online.');
+    return;
+  }
+
+  // ---------- ONLINE (with retries) ----------
+  const maxRetries = 5;
+  let success = false;
+  let attempt = 0;
+
+  while (attempt < maxRetries && !success) {
+    attempt++;
+    btn.innerHTML = attempt === 1
+      ? '<i class="fas fa-spinner fa-spin"></i> Locking results…'
+      : `<i class="fas fa-sync-alt fa-spin"></i> Retrying (${attempt}/${maxRetries})…`;
+
+    try {
+      const { data, error } = await db.rpc('submit_election_results_v3', {
+        p_stream_code: streamCode,
+        p_position: position,
+        p_votes: payload,
+        p_total_cast: totalCast,
+        p_rejected: rejected
+      });
+      
+      if (error) throw error;
+
+      if (!data.success) {
+        if (/already submitted/i.test(data.message || '')) {
+          STATUSES[streamCode][position] = { status: 'submitted' };
+          toast('These results are already locked.', 'info');
+          goToPositions(streamCode);
+          return;
+        }
+        
+        // --- NEW: CATCH POSITION LOCKED ERROR FROM DB TRIGGER ---
+        if (/Position Locked/i.test(data.message || '')) {
+            toast(data.message, 'error');
+            goToPositions(streamCode);
+            return;
+        }
+
+        const se = new Error(data.message);
+        se.isServer = true;
+        throw se;
+      }
+      success = true;
+    } catch (err) {
+      console.warn(`Attempt ${attempt} failed:`, err.message);
+
+      // --- NEW: CATCH POSITION LOCKED ERROR IF IT THREW AS AN EXCEPTION ---
+      if (err.message && err.message.includes('Position Locked')) {
+          toast('Position Locked: This seat is unopposed.', 'error');
+          goToPositions(streamCode);
+          return;
+      }
+
+      if (err.isServer) {
+        btn.disabled = false;
+        updateEntryTotal();
+        toast(err.message, 'error');
+        return;
+      }
+
+      if (attempt >= maxRetries) {
+        await queueVote(streamCode, position, payload, totalCast, rejected);
+        toast('Weak network. Saved on this phone, will sync automatically.', 'info');
+        showQueuedSuccess(streamCode, position, btn, 'Saved on this phone', 'It will sync automatically when the network improves.');
+        return;
+      }
+
+      toast('Network unstable. Retrying…', 'info');
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  }
+
+  // ---------- SUCCESS ----------
+  if (success) {
+    clearDraft(streamCode, position);
+    STATUSES[streamCode][position] = { status: 'submitted' };
+    await offlineStore.setItem('cached_statuses', STATUSES);
+
+    btn.innerHTML = '<i class="fas fa-check-circle"></i> Results locked';
+    btn.classList.add('is-locked');
+
+    document.getElementById('successTitle').textContent = position + ' results locked';
+    document.getElementById('successSub').textContent = 'Next, attach a photo of the signed form.';
+    document.getElementById('successOverlay').classList.add('active');
+
+    setTimeout(() => {
+      document.getElementById('successOverlay').classList.remove('active');
+      btn.classList.remove('is-locked');
+      setTimeout(() => openUploadModal(streamCode, position), 300);
+    }, 2000);
+  }
+}
+
+// ================================================================
+//  READ-ONLY VIEW
+// ================================================================
+async function goToReadonly(streamCode, position) {
+  var stream = STREAMS.find(s => s.code === streamCode);
+  currentStream = stream;
+  currentPosition = position;
+
+  var formOk = hasForm(streamCode, position);
+  var localPreview = localStorage.getItem('form_preview_' + streamCode + '_' + position);
+  var c = jsArg(streamCode), p = jsArg(position);
+  var thumbId = 'formThumb_' + streamCode + '_' + position.replace(/\s+/g, '');
+
+  // 1. Fetch form record (owner, count, deadline) - ONLINE → CACHE
+  let formMeta = null;
+  const formMetaCacheKey = 'cached_formmeta_' + streamCode + '_' + position;
+  
+  if (navigator.onLine && formOk) {
+      try {
+          const { data } = await db.from('form_photos')
+            .select('uploaded_by, upload_count, first_uploaded_at, deadline_at, photo_url')
+            .eq('stream_code', streamCode)
+            .eq('position', position)
+            .maybeSingle();
+          if (data) {
+              formMeta = data;
+              await offlineStore.setItem(formMetaCacheKey, data);
+          }
+      } catch(e) { console.warn("Could not fetch form meta", e); }
+  }
+  if (!formMeta) {
+      formMeta = await offlineStore.getItem(formMetaCacheKey);
+  }
+
+  // 2. Determine replacement rules (Owner AND < 2 uploads AND within 3 hours)
+  let canReplace = false;
+  let timeLeftText = '';
+  let lockReason = '';
+  let lockIcon = 'fa-lock';
+
+  if (formMeta) {
+      const isOwner = (formMeta.uploaded_by === USER.name);
+      const count = formMeta.upload_count || 1;
+      const deadlineMs = formMeta.deadline_at ? new Date(formMeta.deadline_at).getTime() : 0;
+      const timeLeftMs = deadlineMs - Date.now();
+
+      if (!isOwner) {
+          lockReason = 'Locked to ' + (formMeta.uploaded_by || 'another agent');
+          lockIcon = 'fa-user-lock';
+      } else if (count >= 2) {
+          lockReason = 'Replacement already used';
+          lockIcon = 'fa-ban';
+      } else if (timeLeftMs <= 0) {
+          lockReason = 'Replacement window expired';
+          lockIcon = 'fa-clock';
+      } else {
+          canReplace = true;
+          const hoursLeft = Math.floor(timeLeftMs / (1000 * 60 * 60));
+          const minsLeft = Math.floor((timeLeftMs % (1000 * 60 * 60)) / (1000 * 60));
+          timeLeftText = ' (' + hoursLeft + 'h ' + minsLeft + 'm left)';
+      }
+  }
+
+  // 3. Build the form section HTML
+  var formHtml = '';
+  if (formOk || localPreview) {
+    formHtml =
+      '<h2 class="section-title" style="padding: 8px 4px 0;">Statutory form</h2>' +
+      '<button type="button" class="form-thumb" onclick="viewAgentForm(' + c + ',' + p + ')">' +
+        '<img id="' + escAttr(thumbId) + '" src="' + escAttr(localPreview || '') + '" alt="Form photo" onerror="this.style.visibility=\'hidden\'">' +
+        '<span class="form-thumb-overlay"><i class="fas fa-search-plus"></i> View form</span>' +
+      '</button>';
+
+    if (canReplace) {
+        formHtml += '<button type="button" class="btn btn-green" style="width:100%; margin-top:10px;" onclick="openUploadModal(' + c + ',' + p + ', true)"><i class="fas fa-sync-alt"></i> Replace Form' + timeLeftText + '</button>';
+    } else if (lockReason) {
+        formHtml += '<div class="ro-info" style="margin-top: 10px; justify-content: center;"><div class="ro-info-row" style="justify-content: center; color: var(--muted);"><i class="fas ' + lockIcon + '"></i> ' + esc(lockReason) + '</div></div>';
+    }
+
+    // Load thumbnail
+    if (!localPreview && formOk && navigator.onLine) {
+      db.storage.from('form-photos').createSignedUrl(streamCode + '_' + position.replace(/\s+/g, '') + '.jpg', 600).then(({ data }) => {
+        if (data) {
+          var el = document.getElementById(thumbId);
+          if (el) el.src = data.signedUrl;
+        }
+      });
+    }
+  } else {
+    formHtml = '<button type="button" class="form-attach-btn" onclick="openUploadModal(' + c + ',' + p + ', false)">' +
+      '<i class="fas fa-camera"></i>Attach statutory form</button>';
+  }
+
+  var num = stream ? pad2(stream.streamNumber) : '';
+  document.getElementById('roTitle').textContent = position;
+  document.getElementById('roSub').textContent = stream ? 'Stream ' + num + ' · ' + stream.code : '';
+  document.getElementById('readonlyBody').innerHTML = '<div class="loading"><i class="fas fa-spinner"></i>Loading…</div>';
+  showScreen('screenReadonly');
+
+  try {
+    var rows = [], meta = {};
+
+    const queued = await offlineStore.getItem('vote_' + streamCode + '_' + position);
+    if (queued && queued.type === 'vote') {
+      rows = queued.payload.map(x => ({ candidate_code: x.candidate_code, votes: x.votes }));
+      meta = { by: USER.name, at: null, totalCast: queued.totalCast, rejected: queued.rejected, pending: true };
+    } else {
+      const resultKey = 'cached_result_' + streamCode + '_' + position;
+      let results = null;
+
+      if (navigator.onLine) {
+        try {
+          const { data, error: resError } = await db.from('results')
+            .select('votes, submitted_by, created_at, candidate_code, total_votes_cast, rejected_votes')
+            .eq('stream_code', streamCode).eq('position', position);
+          if (resError) throw resError;
+          results = data || [];
+          if (results.length) await offlineStore.setItem(resultKey, results);
+        } catch (err) {
+          results = await offlineStore.getItem(resultKey);
+          if (!results) throw err;
+        }
+      } else {
+        results = await offlineStore.getItem(resultKey);
+        if (!results) throw new Error('This result isn’t saved on this phone yet. Reconnect to view it.');
+      }
+
+      if (!results || !results.length) {
+        if (STATUSES[streamCode]) STATUSES[streamCode][position] = { status: 'pending' };
+        await offlineStore.setItem('cached_statuses', STATUSES);
+        goToEntry(streamCode, position);
+        return;
+      }
+
+      rows = results;
+      meta = {
+        by: results[0].submitted_by, at: results[0].created_at,
+        totalCast: results[0].total_votes_cast || 0, rejected: results[0].rejected_votes || 0, pending: false
+      };
+    }
+
+    var candMap = {};
+    const cachedCands = await offlineStore.getItem('cached_cands_' + streamCode + '_' + position);
+    if (cachedCands) cachedCands.forEach(cd => { candMap[cd.code] = cd; });
+    if (!cachedCands && navigator.onLine) {
+      const codes = [...new Set((rows || []).map(r => r.candidate_code))];
+      if (codes.length) {
+        const { data: allCands } = await db.from('candidates')
+          .select('code, name, party, photo_url').in('code', codes);
+        (allCands || []).forEach(cd => { candMap[cd.code] = cd; });
+      }
+    }
+
+    var totalCast = meta.totalCast || 0;
+    var rejected = meta.rejected || 0;
+    var validVotes = Math.max(0, totalCast - rejected);
+
+    var html = '<div class="ro-info">' +
+      '<div class="ro-info-row"><i class="fas fa-user-check"></i> Submitted by <strong>' + esc(meta.by) + '</strong></div>' +
+      (meta.pending
+        ? '<div class="ro-info-row pending"><i class="fas fa-clock"></i> Saved on this phone · waiting to sync</div>'
+        : '<div class="ro-info-row"><i class="fas fa-clock"></i> ' + esc(new Date(meta.at).toLocaleString()) + '</div>') +
+      '<div class="ro-info-row"><i class="fas fa-lock"></i> Locked</div>' +
+    '</div>';
+
+    if (totalCast > 0) {
+      html += '<div class="turnout-card">' +
+        '<div class="turnout-head"><span class="turnout-title">Turnout</span></div>' +
+        '<div class="turnout-grid">' +
+          '<div class="turnout-item"><span class="t-label">Total cast</span><div class="turnout-valid-num" style="background:var(--panel-2);color:#fff;">' + totalCast + '</div></div>' +
+          '<div class="turnout-item"><span class="t-label">Rejected</span><div class="turnout-valid-num" style="background:var(--panel-2);color:#FFB4AA;">' + rejected + '</div></div>' +
+          '<div class="turnout-item valid-box"><span class="t-label">Valid votes</span><div class="turnout-valid-num">' + validVotes + '</div></div>' +
+        '</div></div>';
+    }
+
+    html += '<h2 class="section-title" style="padding: 4px 4px 0;">Results</h2>';
+
+    rows.slice().sort((a, b) => b.votes - a.votes).forEach((r, idx) => {
+      var candInfo = candMap[r.candidate_code] || {};
+      var candName = candInfo.name || 'Unknown candidate';
+      var initial = candName.charAt(0).toUpperCase();
+      var photoUrl = normalizeImageUrl(candInfo.photo_url || '');
+      var photoHtml = photoUrl
+        ? esc(initial) + '<img src="' + escAttr(photoUrl) + '" alt="" loading="lazy" onerror="this.remove()">'
+        : esc(initial);
+
+      html += '<div class="readonly-row' + (idx === 0 ? ' leader' : '') + '">' +
+        '<div class="avatar-wrap">' + photoHtml + '<span class="avatar-rank">' + (idx + 1) + '</span></div>' +
+        '<div class="readonly-name"><div class="n">' + esc(candName) + '</div><div class="p">' + esc(candInfo.party || '') + '</div></div>' +
+        '<div class="readonly-votes">' + (r.votes || 0).toLocaleString() + '</div></div>';
+    });
+
+    document.getElementById('readonlyBody').innerHTML = html + formHtml;
+
+  } catch (err) {
+    console.error('Readonly Error:', err);
+    document.getElementById('readonlyBody').innerHTML =
+      '<div class="empty-state"><div class="icon-wrap"><i class="fas fa-wifi"></i></div><div class="title">Can’t load these results</div><div class="sub">' + esc(err.message) + '</div></div>' + formHtml;
+  }
+}
+// ================================================================
+//  UTILS & UI HELPERS
+// ================================================================
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+  window.scrollTo(0, 0);
+  if (!isPoppingState) {
+    history.pushState({ screen: id }, '', '#' + id);
+  }
+}
+
+function startAutoRefresh() {
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = setInterval(() => {
+    loadCountingStatus();
+    if (document.getElementById('screenStreams').classList.contains('active')) loadStreams(true);
+  }, 15000);
+}
+
+function manualRefresh() {
+  var pill = document.getElementById('syncPill');
+  pill.className = 'sync-pill is-syncing';
+  document.getElementById('syncText').textContent = 'Syncing…';
+  loadStreams(true);
+  loadCountingStatus();
+  prefetchOfflineData(true);
+  syncOfflineData();
+  setTimeout(updateSyncPill, 1200);
+}
+
+function openAccount() { document.getElementById('accountModal').classList.add('active'); }
+function closeAccount() { document.getElementById('accountModal').classList.remove('active'); }
+
+function toast(msg, type) {
+  var el = document.createElement('div');
+  el.className = 'toast ' + (type || 'info');
+  var icon = type === 'error' ? 'fa-exclamation-circle' : type === 'success' ? 'fa-check-circle' : 'fa-info-circle';
+  el.innerHTML = '<i class="fas ' + icon + '"></i><span></span>';
+  el.querySelector('span').textContent = msg;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+function thConfirm(opts) {
+  return new Promise(function (resolve) {
+    opts = opts || {};
+    var tone = opts.tone || 'warn';
+    var single = !!opts.alertOnly;
+    var iconMap = { warn: 'fa-exclamation-triangle', danger: 'fa-sign-out-alt', info: 'fa-info-circle' };
+    var icon = opts.icon || iconMap[tone] || 'fa-question-circle';
+    var confirmCls = tone === 'danger' ? 'th-btn-danger' : 'th-btn-primary';
+
+    var actions = single
+      ? '<button class="th-btn th-btn-primary" data-act="ok">' + esc(opts.confirmText || 'OK') + '</button>'
+      : '<button class="th-btn th-btn-ghost" data-act="cancel">' + esc(opts.cancelText || 'Cancel') + '</button>' +
+        '<button class="th-btn ' + confirmCls + '" data-act="ok">' + esc(opts.confirmText || 'Confirm') + '</button>';
+
+    var wrap = document.createElement('div');
+    wrap.className = 'th-modal-bg';
+    wrap.innerHTML =
+      '<div class="th-modal" role="dialog" aria-modal="true">' +
+        '<div class="th-modal-icon ' + tone + '"><i class="fas ' + icon + '"></i></div>' +
+        '<div class="th-modal-title">' + esc(opts.title || 'Confirm') + '</div>' +
+        (opts.message ? '<div class="th-modal-msg">' + opts.message + '</div>' : '') +
+        '<div class="th-modal-actions' + (single ? ' single' : '') + '">' + actions + '</div>' +
+      '</div>';
+
+    document.body.appendChild(wrap);
+    requestAnimationFrame(function () { wrap.classList.add('active'); });
+
+    var resolved = false;
+    function close(val) {
+      if (resolved) return;
+      resolved = true;
+      wrap.classList.remove('active');
+      setTimeout(function () { if (wrap.parentElement) wrap.remove(); }, 220);
+      document.removeEventListener('keydown', onKey);
+      resolve(val);
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') close(false);
+      else if (e.key === 'Enter') close(true);
+    }
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap) return close(false);
+      var act = e.target.closest('[data-act]');
+      if (!act) return;
+      close(act.dataset.act === 'ok');
+    });
+    document.addEventListener('keydown', onKey);
+    setTimeout(function () { var ok = wrap.querySelector('[data-act="ok"]'); if (ok) ok.focus(); }, 60);
+  });
+}
+
+// ================================================================
+//  FORM UPLOAD ENGINE
+// ================================================================
+var currentFormFile = null;
+var currentFormStream = '';
+var currentFormPos = '';
+var isFormReplacement = false;
+
+function openUploadModal(streamCode, position, isReplace) {
+  currentFormStream = streamCode;
+  currentFormPos = position;
+  isFormReplacement = !!isReplace;
+
+  var titleEl = document.getElementById('uploadModalTitle');
+  var bodyEl  = document.querySelector('#uploadOptionsModal .modal-body');
+
+  if (isFormReplacement) {
+    titleEl.innerHTML = '<i class="fas fa-sync-alt" style="color:var(--blue-action)"></i> Replace Form';
+    if (bodyEl) bodyEl.innerHTML = 'Take a clear, upright photo of the <strong>corrected</strong> statutory form. Your original form will be archived.';
+  } else {
+    titleEl.textContent = 'Attach ' + position + ' Form';
+    if (bodyEl) bodyEl.innerHTML = 'Take a clear, upright (portrait) photo of the signed statutory form.';
+  }
+
+  document.getElementById('galleryInput').value = '';
+  document.getElementById('uploadOptionsModal').classList.add('active');
+}
+
+function closeUploadModal() {
+  document.getElementById('uploadOptionsModal').classList.remove('active');
+  // Votes are already locked, so return to the position list
+  if (currentFormStream) goToPositions(currentFormStream);
+}
+
+var previewObjectUrl = null;
+
+async function shrinkImage(file, maxSize, quality) {
+  let bmp;
+  try {
+    bmp = await createImageBitmap(file, {
+      resizeWidth: maxSize,
+      resizeQuality: 'medium',
+      imageOrientation: 'from-image'
+    });
+  } catch (e) {
+    bmp = await new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image load failed')); };
+      img.src = url;
+    });
+  }
+
+  const scale = Math.min(1, maxSize / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * scale);
+  const h = Math.round(bmp.height * scale);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
+  if (bmp.close) bmp.close();
+
+  const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', quality));
+  canvas.width = canvas.height = 0;
+  if (!blob) throw new Error('Canvas failed');
+
+  return { file: new File([blob], 'form.jpg', { type: 'image/jpeg' }), width: w, height: h };
+}
+
+async function handleFormUpload(event) {
+  var file = event.target.files[0];
+  if (!file) return;
+  document.getElementById('uploadOptionsModal').classList.remove('active');
+
+  if (!file.type.startsWith('image/')) {
+    toast('That file isn’t an image. Choose a photo of the form.', 'error');
+    goToPositions(currentFormStream);
+    return;
+  }
+
+  document.getElementById('appLoaderText').textContent = 'Preparing photo…';
+  document.getElementById('appLoader').classList.add('active');
+
+  try {
+    const result = await shrinkImage(file, 1600, 0.85);
+
+    if (result.width > result.height) {
+      toast('Hold the phone upright and take a portrait photo of the form.', 'error');
+      openUploadModal(currentFormStream, currentFormPos, isFormReplacement);
+      return;
+    }
+
+    currentFormFile = result.file;
+
+    if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = URL.createObjectURL(result.file);
+    document.getElementById('previewImage').src = previewObjectUrl;
+    document.getElementById('uploadStatusText').innerHTML =
+      '<span style="color:var(--green-strong);font-weight:700;"><i class="fas fa-check-circle"></i> Looks good. Ready to upload.</span>';
+    document.getElementById('confirmUploadBtn').disabled = false;
+    document.getElementById('confirmUploadBtn').innerHTML = '<i class="fas fa-cloud-upload-alt"></i> Upload';
+    document.getElementById('formPreviewModal').classList.add('active');
+  } catch (err) {
+    console.error(err);
+    toast('Couldn’t read that photo. Try again.', 'error');
+    openUploadModal(currentFormStream, currentFormPos, isFormReplacement);
+  } finally {
+    document.getElementById('appLoader').classList.remove('active');
+  }
+}
+
+function retakePhoto() {
+  document.getElementById('formPreviewModal').classList.remove('active');
+  openUploadModal(currentFormStream, currentFormPos, isFormReplacement);
+}
+
+async function saveFormThumb(stream, pos, file) {
+  try {
+    const thumb = await shrinkImage(file, 400, 0.7);
+    const dataUrl = await new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.onerror = rej;
+      r.readAsDataURL(thumb.file);
+    });
+    localStorage.setItem('form_preview_' + stream + '_' + pos, dataUrl);
+  } catch (e) { console.warn('Thumbnail skipped', e); }
+}
+
+function finishFormUpload() {
+  document.getElementById('formPreviewModal').classList.remove('active');
+  if (previewObjectUrl) { URL.revokeObjectURL(previewObjectUrl); previewObjectUrl = null; }
+  document.getElementById('previewImage').src = '';
+  currentFormFile = null;
+  isFormReplacement = false;
+  if (!FORMS[currentFormStream]) FORMS[currentFormStream] = {};
+  FORMS[currentFormStream][currentFormPos] = true;
+  offlineStore.setItem('cached_forms', FORMS);
+  goToPositions(currentFormStream);
+}
+
+async function executeFormUpload() {
+  if (!currentFormFile) return;
+
+  var btn = document.getElementById('confirmUploadBtn');
+  btn.disabled = true;
+
+  // ---------- OFFLINE ----------
+  if (!navigator.onLine) {
+    btn.innerHTML = '<i class="fas fa-save"></i> Saving on phone…';
+    await offlineStore.setItem('form_' + currentFormStream + '_' + currentFormPos, {
+      streamCode: currentFormStream,
+      position: currentFormPos,
+      file: currentFormFile,
+      type: 'form'
+    });
+    await saveFormThumb(currentFormStream, currentFormPos, currentFormFile);
+    toast('Form saved on this phone. It will upload when you’re online.', 'success');
+    updateSyncPill();
+    finishFormUpload();
+    return;
+  }
+
+  // ---------- ONLINE ----------
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Uploading…';
+
+  try {
+    // 1. Check the current upload count in the database
+    const { data: existingForm } = await db.from('form_photos')
+      .select('uploaded_by, upload_count')
+      .eq('stream_code', currentFormStream)
+      .eq('position', currentFormPos)
+      .maybeSingle();
+
+    let newCount = 1;
+
+    if (existingForm) {
+        if (existingForm.upload_count >= 2) {
+            throw new Error('This form has already been replaced once. Only the Admin can reset it.');
+        }
+        if (existingForm.uploaded_by !== USER.name) {
+            throw new Error('Only the agent who submitted the results can replace the form.');
+        }
+        newCount = (existingForm.upload_count || 1) + 1;
+    }
+
+     // 2a. If this is a replacement, archive the OLD file first
+    var fileName = currentFormStream + '_' + currentFormPos.replace(/\s+/g, '') + '.jpg';
+    if (existingForm) {
+      try {
+        await db.storage
+          .from('form-photos')
+          .copy(fileName, 'archive/' + fileName);
+        console.log('Old form archived at archive/' + fileName);
+      } catch (copyErr) {
+        console.warn('Archive copy failed (continuing anyway):', copyErr);
+      }
+    }
+
+    // 2b. Upload the new image (overwrites the current one)
+    const { error: uploadError } = await db.storage
+      .from('form-photos')
+      .upload(fileName, currentFormFile, { upsert: true, contentType: 'image/jpeg' });
+    if (uploadError) throw new Error(uploadError.message);
+
+    // 3. Get Geography
+    const { data: streamData, error: streamErr } = await db.from('streams')
+      .select('county_id, constituency_id, ward_id')
+      .eq('code', currentFormStream)
+      .single();
+    if (streamErr) throw new Error('Failed to fetch stream geography: ' + streamErr.message);
+
+    // 4. Upsert the record with the new count
+    const { error: dbError } = await db.from('form_photos').upsert({
+      stream_code: currentFormStream,
+      position: currentFormPos,
+      photo_url: fileName,
+      uploaded_by: USER.name,
+      county_id: streamData?.county_id,
+      constituency_id: streamData?.constituency_id,
+      ward_id: streamData?.ward_id,
+      upload_count: newCount
+    }, { onConflict: 'stream_code,position' });
+    
+    if (dbError) throw new Error(dbError.message);
+
+    await saveFormThumb(currentFormStream, currentFormPos, currentFormFile);
+    toast('Form uploaded successfully.', 'success');
+    sessionStorage.removeItem('pending_upload');
+    finishFormUpload();
+
+  } catch (err) {
+    console.error(err);
+    toast(err.message, 'error');
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fas fa-cloud-upload-alt"></i> Retry upload';
+  }
+}
+
+async function viewAgentForm(streamCode, position) {
+  var fileName = streamCode + '_' + position.replace(/\s+/g, '') + '.jpg';
+  var img = document.getElementById('imageViewerImg');
+  var localPreview = localStorage.getItem('form_preview_' + streamCode + '_' + position);
+  img.src = localPreview || '';
+  document.getElementById('imageViewerModal').classList.add('active');
+
+  try {
+    if (!navigator.onLine) throw new Error('offline');
+    const { data, error } = await db.storage.from('form-photos').createSignedUrl(fileName, 600);
+    if (error || !data) throw new Error("Could not load high-res image.");
+    img.src = data.signedUrl;
+  } catch (err) {
+    console.warn("Falling back to local thumbnail", err);
+    if (!localPreview) {
+      toast('Couldn’t load the form. Check your connection.', 'error');
+      document.getElementById('imageViewerModal').classList.remove('active');
+    }
+  }
+}
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function escAttr(s) { return esc(s); }
+
+function normalizeImageUrl(raw) {
+  if (!raw) return '';
+  raw = String(raw).trim();
+  if (!raw) return '';
+
+  // Supabase storage file name → full public URL
+  if (!raw.startsWith('http://') && !raw.startsWith('https://')) {
+    const cleanFileName = raw.replace('candidate-photos/', '');
+    return `${supabaseUrl}/storage/v1/object/public/candidate-photos/${cleanFileName}`;
+  }
+
+  if (raw.includes('cdn.jsdelivr.net/gh/') || raw.includes('lh3.googleusercontent.com/d/')) return raw;
+
+  var m = raw.match(/github\.com\/([^\/]+)\/([^\/]+)\/blob\/([^\/]+)\/(.+)$/);
+  if (m) return 'https://cdn.jsdelivr.net/gh/' + m[1] + '/' + m[2] + '@' + m[3] + '/' + m[4];
+
+  m = raw.match(/raw\.githubusercontent\.com\/([^\/]+)\/([^\/]+)\/([^\/]+)\/(.+)$/);
+  if (m) return 'https://cdn.jsdelivr.net/gh/' + m[1] + '/' + m[2] + '@' + m[3] + '/' + m[4];
+
+  m = raw.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (m) return 'https://lh3.googleusercontent.com/d/' + m[1];
+  m = raw.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (m) return 'https://lh3.googleusercontent.com/d/' + m[1];
+  m = raw.match(/\/d\/([a-zA-Z0-9_-]+)/);
+  if (m) return 'https://lh3.googleusercontent.com/d/' + m[1];
+
+  return raw;
+}
+
+// ================================================================
+//  PHONE BACK BUTTON (History API)
+// ================================================================
+window.addEventListener('popstate', function (event) {
+  // Close any open sheet first
+  document.querySelectorAll('.modal-bg.active').forEach(m => m.classList.remove('active'));
+  if (event.state && event.state.screen) {
+    isPoppingState = true;
+    if (event.state.screen === 'screenStreams') {
+      goToStreams();
+    } else if (event.state.screen === 'screenPositions') {
+      goToPositions(currentStream ? currentStream.code : null);
+    } else if (event.state.screen === 'screenEntry') {
+      goToEntry(currentStream ? currentStream.code : null, currentPosition);
+    } else if (event.state.screen === 'screenReadonly') {
+      goToReadonly(currentStream ? currentStream.code : null, currentPosition);
+    }
+    isPoppingState = false;
+  }
+});
+
+// ================================================================
+//  SECURITY: AUTO-LOGOUT AFTER 20 MINUTES OF INACTIVITY
+// ================================================================
+var idleTimer;
+var IDLE_TIMEOUT_MS = 20 * 60 * 1000;
+
+function resetIdleTimer() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(forceLogout, IDLE_TIMEOUT_MS);
+}
+
+async function forceLogout() {
+  // Never sign out if offline or with unsynced work
+  if (!navigator.onLine || await hasPending()) {
+    resetIdleTimer();
+    return;
+  }
+  toast('Signed out after 20 minutes of inactivity.', 'error');
+  setTimeout(async () => {
+    await db.auth.signOut();
+    window.location.href = 'index.html';
+  }, 2000);
+}
+
+async function doLogout() {
+  if (!navigator.onLine) {
+    await thConfirm({
+      title: 'You’re offline',
+      message: 'If you sign out now you won’t be able to sign back in until you have internet. Connect first.',
+      confirmText: 'OK',
+      tone: 'warn',
+      alertOnly: true
+    });
+    return;
+  }
+
+  if (await hasPending()) {
+    await thConfirm({
+      title: 'Results still syncing',
+      message: 'Some results or forms haven’t synced yet. Wait for them to finish before signing out.',
+      confirmText: 'OK',
+      tone: 'warn',
+      alertOnly: true
+    });
+    syncOfflineData();
+    return;
+  }
+
+  const ok = await thConfirm({
+    title: 'Sign out?',
+    message: 'Unfinished entries stay saved as drafts on this phone.',
+    confirmText: 'Sign out',
+    cancelText: 'Stay',
+    tone: 'danger',
+    icon: 'fa-sign-out-alt'
+  });
+  if (ok) {
+    await db.auth.signOut();
+    window.location.href = 'index.html';
+  }
+}
+
+window.addEventListener('mousemove', resetIdleTimer, true);
+window.addEventListener('keydown', resetIdleTimer, true);
+window.addEventListener('scroll', resetIdleTimer, true);
+window.addEventListener('touchstart', resetIdleTimer, true);
+window.addEventListener('click', resetIdleTimer, true);
+resetIdleTimer();
+
+// ================================================================
+//  OFFLINE SYNC
+// ================================================================
+async function syncOfflineData() {
+  if (syncing || !navigator.onLine || !USER) return;
+  syncing = true;
+  updateSyncPill();
+
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) return;
+
+    const keys = await offlineStore.keys();
+    const votes = [], forms = [];
+    for (const key of keys) {
+      const item = await offlineStore.getItem(key);
+      if (!item || !item.type) continue;
+      if (item.type === 'vote') votes.push({ key, item });
+      else if (item.type === 'form') forms.push({ key, item });
+    }
+
+    let votesDone = 0, formsDone = 0;
+
+    // Votes first
+    for (const v of votes) {
+      const { streamCode, position, payload, totalCast, rejected } = v.item;
+
+      const { data, error } = await db.rpc('submit_election_results_v3', {
+        p_stream_code: streamCode,
+        p_position: position,
+        p_votes: payload,
+        p_total_cast: totalCast,
+        p_rejected: rejected
+      });
+
+      if (error) continue; // network issue: keep queued
+
+      if (data && (data.success || /already submitted/i.test(data.message || ''))) {
+        await offlineStore.removeItem(v.key);
+        votesDone++;
+      } else {
+        console.error('Server rejected queued vote', v.key, data && data.message);
+        await offlineStore.setItem('failed_' + v.key, {
+          ...v.item, type: 'failed_vote', reason: data && data.message
+        });
+        await offlineStore.removeItem(v.key);
+        if (STATUSES[streamCode]) STATUSES[streamCode][position] = { status: 'pending' };
+        await offlineStore.setItem('cached_statuses', STATUSES);
+        toast('Saved ' + position + ' result was rejected: ' + (data && data.message), 'error');
+      }
+    }
+
+    // Forms second
+    for (const f of forms) {
+      const { streamCode, position, file } = f.item;
+      const fileName = streamCode + '_' + position.replace(/\s+/g, '') + '.jpg';
+
+      const { error: upErr } = await db.storage.from('form-photos')
+        .upload(fileName, file, { upsert: true, contentType: 'image/jpeg' });
+      if (upErr) continue;
+
+      const { data: sd } = await db.from('streams')
+        .select('county_id, constituency_id, ward_id').eq('code', streamCode).single();
+
+      const { error: dbErr } = await db.from('form_photos').upsert({
+        stream_code: streamCode,
+        position: position,
+        photo_url: fileName,
+        uploaded_by: USER.name,
+        county_id: sd ? sd.county_id : null,
+        constituency_id: sd ? sd.constituency_id : null,
+        ward_id: sd ? sd.ward_id : null
+      }, { onConflict: 'stream_code,position' });
+
+      if (!dbErr) {
+        await offlineStore.removeItem(f.key);
+        formsDone++;
+      }
+    }
+
+    if (votesDone || formsDone) {
+      var parts = [];
+      if (votesDone) parts.push(votesDone + (votesDone === 1 ? ' result' : ' results'));
+      if (formsDone) parts.push(formsDone + (formsDone === 1 ? ' form' : ' forms'));
+      toast('Synced ' + parts.join(' and ') + '.', 'success');
+      loadStreams(true);
+    }
+  } catch (err) {
+    console.error('Sync failed:', err);
+  } finally {
+    syncing = false;
+    updateSyncPill();
+  }
+}
+
+window.addEventListener('load', syncOfflineData);
+setInterval(syncOfflineData, 30000);
+// ================================================================
+//  ACTIVE CONSENT GATE (TERMS & CONDITIONS)
+// ================================================================
+function checkTermsAcceptance() {
+  const accepted = localStorage.getItem('tallyhub_terms_v1');
+  if (!accepted) {
+    document.getElementById('termsGate').classList.add('active');
+    setupScrollListener();
+  }
+}
+
+function setupScrollListener() {
+  const content = document.getElementById('termsContent');
+  const progress = document.getElementById('termsProgress');
+  const btn = document.getElementById('acceptTermsBtn');
+
+  content.addEventListener('scroll', () => {
+    const totalScroll = content.scrollHeight - content.clientHeight;
+    // Calculate percentage (avoiding division by zero)
+    const percentage = totalScroll > 0 ? (content.scrollTop / totalScroll) * 100 : 100;
+    
+    progress.style.width = percentage + '%';
+
+    // Enable button if scrolled to bottom (99% to handle rounding errors on different screens)
+    if (percentage >= 99) {
+      btn.disabled = false;
+    }
+  });
+}
+
+function acceptTerms() {
+  // Save acceptance to the browser's local storage
+  localStorage.setItem('tallyhub_terms_v1', 'accepted');
+  
+  // Hide the modal
+  document.getElementById('termsGate').classList.remove('active');
+  toast('Terms accepted. Welcome to TallyHub.', 'success');
+}
+
+// Call this inside your init() function right after USER = profile;
+// OR call it at the very end of your script before init();
+checkTermsAcceptance();
+  // ================================================================
+// VERIFICATION — Agent Portal Functions
+// ================================================================
+
+async function openStreamRegister() {
+    const confirmed = await thConfirm({
+        title: 'Open Voter Register?',
+        message: 'This will start the verification phase. You will not be able to count until you close the register.',
+        confirmText: 'Open Register',
+        tone: 'info'
+    });
+    if (!confirmed) return;
+
+    const streamCode = currentStream.code;
+    const now = new Date().toISOString();
+
+    // Store locally — always
+    await offlineStore.setItem('local_open_' + streamCode, now);
+
+    // Try to sync to server (best-effort)
+    if (navigator.onLine) {
+        try {
+            const { error } = await db.rpc('toggle_stream_register', {
+                p_stream_code: streamCode, p_action: 'open'
+            });
+            if (error) throw error;
+            await offlineStore.removeItem('local_open_' + streamCode);
+            toast('Voter register opened and synced.', 'success');
+        } catch (e) {
+            console.warn('Open sync failed, keeping local:', e);
+            toast('Register opened locally. Will sync when online.', 'info');
+        }
+    } else {
+        toast('Register opened offline. Will sync when online.', 'info');
+    }
+
+    goToPositions(streamCode);
+}
+
+async function closeStreamRegister() {
+    const confirmed = await thConfirm({
+        title: 'Close Voter Register?',
+        message: 'No more voters can be verified after this point. Only counting will be allowed.',
+        confirmText: 'Yes, Close & Count',
+        tone: 'danger'
+    });
+    if (!confirmed) return;
+
+    const streamCode = currentStream.code;
+    const now = new Date().toISOString();
+
+    // Store locally — always
+    await offlineStore.setItem('local_close_' + streamCode, now);
+
+    // Try to sync to server (best-effort)
+    if (navigator.onLine) {
+        try {
+            const { error } = await db.rpc('toggle_stream_register', {
+                p_stream_code: streamCode, p_action: 'close'
+            });
+            if (error) throw error;
+            await offlineStore.removeItem('local_close_' + streamCode);
+            toast('Register closed and synced.', 'success');
+        } catch (e) {
+            console.warn('Close sync failed, keeping local:', e);
+            toast('Register closed locally. Will sync when online.', 'info');
+        }
+    } else {
+        toast('Register closed offline. Will sync when online.', 'info');
+    }
+
+    goToPositions(streamCode);
+}
+
+async function verifyVoter() {
+    const input = document.getElementById('voterIdInput');
+    if (!input) return;
+    const id = input.value.trim().replace(/\s/g, '');
+    if (!id) return;
+
+    const btn = document.getElementById('verifyBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Verifying...';
+
+    const streamCode = currentStream.code;
+    const resultEl = document.getElementById('verifyResult');
+    let cachedVoters = await offlineStore.getItem('cached_voters_' + streamCode) || [];
+    const voter = cachedVoters.find(v => v.id_number === id);
+
+    let state, title, name, sub;
+
+    if (!voter) {
+        state = 'danger';
+        title = 'Not Registered';
+        name = '';
+        sub = 'This ID is not registered in this stream. Turn the voter away.';
+    } else if (voter.has_voted) {
+        state = 'warning';
+        title = 'Already Voted';
+        // Append gender for "Already Voted" as well
+        name = voter.voter_name + (voter.gender ? ' (' + voter.gender.toUpperCase() + ')' : '');
+        sub = 'This voter has already been verified. Do not give them a ballot.';
+    } else {
+        // Mark as voted
+        voter.has_voted = true;
+        await offlineStore.setItem('cached_voters_' + streamCode, cachedVoters);
+        
+        if (!navigator.onLine) {
+            await offlineStore.setItem('sync_voter_' + id, { id: id, stream: streamCode });
+        } else {
+            await db.rpc('verify_supporter_secure', { p_stream_code: streamCode, p_id_number: id });
+        }
+
+        state = 'success';
+        title = 'Verified';
+        // Append gender for Success
+        name = voter.voter_name + (voter.gender ? ' (' + voter.gender.toUpperCase() + ')' : '');
+        sub = 'Identity confirmed. You may now give this voter a ballot paper.';
+    }
+
+    // Update counter
+       // Update counter in the card
+    const verifiedCount = cachedVoters.filter(v => v.has_voted).length;
+    const countEl = document.getElementById('v-count');
+    if (countEl) countEl.textContent = verifiedCount;
+    
+    // Also update the hero count at the top
+    const heroCount = document.getElementById('posCount');
+    if (heroCount) heroCount.textContent = verifiedCount + ' / ' + cachedVoters.length;
+
+    // Show result card
+    resultEl.innerHTML = `
+        <div class="result-card ${state}">
+            <div class="result-icon">
+                <i class="fas ${state === 'success' ? 'fa-check' : state === 'warning' ? 'fa-exclamation' : 'fa-times'}"></i>
+            </div>
+            <div class="result-title">${title}</div>
+            ${name ? `<div class="result-name">${name}</div>` : ''}
+            <div class="result-sub">${sub}</div>
+        </div>
+    `;
+    resultEl.classList.add('show');
+
+    // Reset
+    input.value = '';
+    input.focus();
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fas fa-search"></i> Verify Voter';
+
+    if (state !== 'success') {
+        setTimeout(() => resultEl.classList.remove('show'), 4000);
+    }
+}
+async function syncOfflineVoters() {
+    const keys = await offlineStore.keys();
+    const voterKeys = keys.filter(k => k.startsWith('sync_voter_'));
+    
+    for (const key of voterKeys) {
+        const voter = await offlineStore.getItem(key);
+        try {
+            const { error } = await db.rpc('verify_supporter_secure', { 
+                p_stream_code: voter.stream, 
+                p_id_number: voter.id 
+            });
+            if (!error) await offlineStore.removeItem(key);
+        } catch (e) {
+            console.warn("Failed to sync voter", voter.id);
+        }
+    }
+}
+async function syncOfflineRegisters() {
+    const keys = await offlineStore.keys();
+    const registerKeys = keys.filter(k => k.startsWith('local_open_') || k.startsWith('local_close_'));
+
+    for (const key of registerKeys) {
+        const streamCode = key.replace('local_open_', '').replace('local_close_', '');
+        const action = key.startsWith('local_open_') ? 'open' : 'close';
+        try {
+            const { error } = await db.rpc('toggle_stream_register', {
+                p_stream_code: streamCode, p_action: action
+            });
+            if (!error) {
+                await offlineStore.removeItem(key);
+                console.log(`Synced ${action} for ${streamCode}`);
+            }
+        } catch (e) {
+            console.warn(`Failed to sync ${action} for ${streamCode}:`, e);
+        }
+    }
+}
+function setHeroLabels(state, data) {
+  var posCount = document.getElementById('posCount');
+  var posCountLabel = document.getElementById('posCountLabel');
+  var posSectionTitle = document.getElementById('posSectionTitle');
+  
+  if (state === 'gate') {
+    if (posCount) posCount.textContent = '—';
+    if (posCountLabel) posCountLabel.textContent = 'register not opened';
+    if (posSectionTitle) {
+      posSectionTitle.textContent = 'Voter Register';
+      posSectionTitle.style.display = '';
+    }
+  } else if (state === 'verify') {
+    if (posCount) posCount.textContent = (data.verified || 0) + ' / ' + (data.registered || 0);
+    if (posCountLabel) posCountLabel.textContent = 'supporters verified';
+    // Hide section title — the card already has its own heading
+    if (posSectionTitle) posSectionTitle.style.display = 'none';
+  } else if (state === 'tally') {
+    if (posCount) posCount.textContent = (data.done || 0) + ' of ' + (data.total || 6);
+    if (posCountLabel) posCountLabel.textContent = 'positions submitted';
+    if (posSectionTitle) {
+      posSectionTitle.textContent = 'Positions';
+      posSectionTitle.style.display = '';
+    }
+  }
+}
+// Start
+  
+init();
+</script>
+</body>
+</html>
