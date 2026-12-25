@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Redirecting…</title>
+  <script>
+    (function () {
+      var path = window.location.pathname;
+      var search = window.location.search || '';
+
+      function go(u) {
+        window.location.replace(u + search);
+      }
+
+      // /index.html or /some/index.html -> folder URL
+      if (/\/index\.html$/i.test(path)) {
+        var dir = path.replace(/\/index\.html$/i, '/');
+        if (dir === '') dir = '/';
+        go(dir);
+        return;
+      }
+
+      // Old *.html links -> folder URL (keeps ?c=... for verify QR codes)
+      if (/\.html$/i.test(path)) {
+        var name = path.replace(/^\/+/, '').replace(/\.html$/i, '').toLowerCase();
+        var map = {
+          admin: '/admin/',
+          agent: '/agent/',
+          gatekeeper: '/gatekeeper/',
+          aspirant: '/aspirant/',
+          verify: '/verify/',
+          index: '/'
+        };
+        go(map[name] || '/');
+        return;
+      }
+
+      // /agent (no trailing slash) -> /agent/
+      var clean = path.replace(/^\/+|\/+$/g, '').toLowerCase();
+      var known = ['admin', 'agent', 'gatekeeper', 'aspirant', 'verify'];
+      if (known.indexOf(clean) !== -1) {
+        var target = '/' + clean + '/';
+        if (path !== target) { go(target); return; }
+        // Folder genuinely missing — don't loop, go home
+        go('/');
+        return;
+      }
+
+      go('/');
+    })();
+  </script>
+</head>
+<body style="font-family: system-ui, sans-serif; padding: 24px; text-align: center;">
+  Redirecting…
+</body>
+</html>
