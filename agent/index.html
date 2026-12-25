@@ -867,6 +867,233 @@ button { cursor: pointer; }
     0 16px 40px rgba(22, 24, 26, 0.22),
     0 4px 10px rgba(22, 24, 26, 0.10);
 }
+    /* ================================================================
+   TH STATUS OVERLAY — Option 1 (Status Card)
+================================================================ */
+.th-status-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 10500;
+  padding: 20px;
+  background: rgba(16, 19, 17, 0.52);
+  backdrop-filter: blur(8px) saturate(120%);
+  -webkit-backdrop-filter: blur(8px) saturate(120%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+.th-status-bg.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.th-status-card {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FBFCF9 100%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 28px;
+  padding: 26px 24px 28px;
+  text-align: center;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgba(26, 26, 25, 0.06),
+    0 4px 12px rgba(0, 0, 0, 0.08),
+    0 18px 36px -8px rgba(0, 0, 0, 0.22),
+    0 36px 72px -16px rgba(0, 0, 0, 0.38);
+  transform: scale(0.92) translateY(10px);
+  transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.th-status-bg.active .th-status-card {
+  transform: scale(1) translateY(0);
+}
+.th-status-card.swap {
+  animation: thStatusSwap 0.26s ease;
+}
+@keyframes thStatusSwap {
+  0% { transform: scale(0.97); opacity: 0.75; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* State colour variables */
+.th-status-bg.type-offline {
+  --st-color: #C4453A;
+  --st-bg: #FBEAE8;
+  --st-ring: rgba(196, 69, 58, 0.28);
+  --st-bar: #C4453A;
+  --st-chip: #FBEAE8;
+}
+.th-status-bg.type-online,
+.th-status-bg.type-syncing {
+  --st-color: #1591DC;
+  --st-bg: #E8F4FC;
+  --st-ring: rgba(21, 145, 220, 0.28);
+  --st-bar: #1591DC;
+  --st-chip: #E8F4FC;
+}
+.th-status-bg.type-synced,
+.th-status-bg.type-saved,
+.th-status-bg.type-ready {
+  --st-color: #2F7D3F;
+  --st-bg: #E3F1DA;
+  --st-ring: rgba(47, 125, 63, 0.28);
+  --st-bar: #7EAE5C;
+  --st-chip: #E3F1DA;
+}
+.th-status-bg.type-queued {
+  --st-color: #B8860B;
+  --st-bg: #FBF1DA;
+  --st-ring: rgba(184, 134, 11, 0.28);
+  --st-bar: #D99A1E;
+  --st-chip: #FBF1DA;
+}
+
+.th-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--st-chip);
+  color: var(--st-color);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  margin-bottom: 16px;
+}
+
+.th-status-icon {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  margin: 0 auto 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--st-bg);
+  color: var(--st-color);
+  font-size: 30px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+.th-status-icon::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid var(--st-ring);
+  animation: thStatusRing 2.1s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+  pointer-events: none;
+}
+@keyframes thStatusRing {
+  0% { transform: scale(0.92); opacity: 0.85; }
+  70% { transform: scale(1.22); opacity: 0; }
+  100% { transform: scale(1.22); opacity: 0; }
+}
+
+/* Crossed Wi-Fi for offline */
+.th-wifi-off {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.th-wifi-off::after {
+  content: '';
+  position: absolute;
+  width: 36px;
+  height: 3px;
+  border-radius: 3px;
+  background: currentColor;
+  transform: rotate(-45deg);
+  box-shadow: 0 0 0 2.5px var(--st-bg);
+}
+
+.th-spin {
+  animation: thStatusSpin 0.95s linear infinite;
+  display: inline-block;
+}
+@keyframes thStatusSpin {
+  to { transform: rotate(360deg); }
+}
+
+.th-status-title {
+  font-size: 19.5px;
+  font-weight: 800;
+  color: #1A1A19;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  margin-bottom: 6px;
+}
+.th-status-sub {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #5C6560;
+  line-height: 1.5;
+}
+.th-status-sub strong {
+  color: #1A1A19;
+  font-weight: 700;
+}
+
+.th-status-hint {
+  margin-top: 14px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #8A928C;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  opacity: 0.85;
+}
+
+/* 3-second drain hairline at bottom */
+.th-status-drain {
+  position: absolute;
+  bottom: 0;
+  left: 18px;
+  right: 18px;
+  height: 3.5px;
+  background: rgba(26, 26, 25, 0.06);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.th-status-drain-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--st-bar);
+  border-radius: 99px;
+  transform-origin: left center;
+  transform: scaleX(1);
+}
+.th-status-bg.active .th-status-drain-fill {
+  animation: thStatusDrain var(--st-dur, 3000ms) linear forwards;
+}
+.th-status-bg.no-timer .th-status-drain {
+  display: none;
+}
+@keyframes thStatusDrain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .th-status-card,
+  .th-status-bg,
+  .th-status-icon::before,
+  .th-spin,
+  .th-status-drain-fill {
+    animation: none !important;
+    transition: opacity 0.15s ease !important;
+    transform: none !important;
+  }
+}
   </style>
 </head>
 <body>
@@ -1295,8 +1522,13 @@ if ('serviceWorker' in navigator) {
 const offlineStore = localforage.createInstance({ name: "TallyHubOffline" });
 
 // 3. Monitor Internet Connection
+// AFTER
 window.addEventListener('online', () => {
-  toast('Back online. Syncing saved results…', 'success');
+  thStatusOverlay({
+    type: 'online',
+    title: 'Back online',
+    sub: 'Syncing saved results with the server…'
+  });
   updateSyncPill();
   loadCountingStatus();
   syncOfflineData();
@@ -1305,7 +1537,11 @@ window.addEventListener('online', () => {
   syncOfflineRegisters();
 });
 window.addEventListener('offline', () => {
-  toast('You are offline. Results will be saved on this phone.', 'error');
+  thStatusOverlay({
+    type: 'offline',
+    title: "You're offline",
+    sub: 'Results will be saved on this phone and synced automatically when you reconnect.'
+  });
   updateSyncPill();
 });
 
@@ -1759,7 +1995,12 @@ async function prefetchOfflineData(force) {
 
     if (failures === 0) {
       await offlineStore.setItem('prefetch_done_at', Date.now());
-      toast('Ready to work offline.', 'success');
+      thStatusOverlay({
+        type: 'ready',
+        title: 'Ready to work offline',
+        sub: 'Streams, candidates and ballot data are cached on this phone.',
+        duration: 3000
+      });
     } else {
       toast('Some data didn’t download. Retrying later.', 'info');
     }
@@ -2923,7 +3164,12 @@ async function executeFormUpload() {
       type: 'form'
     });
     await saveFormThumb(currentFormStream, currentFormPos, currentFormFile);
-    toast('Form saved on this phone. It will upload when you’re online.', 'success');
+     thStatusOverlay({
+      type: 'saved',
+      title: 'Form saved on phone',
+      sub: 'It will upload automatically when you are back online.',
+      duration: 3000
+    });
     updateSyncPill();
     finishFormUpload();
     return;
@@ -3228,20 +3474,33 @@ async function syncOfflineData() {
       }
     }
 
-    if (votesDone || formsDone) {
+     if (votesDone || formsDone) {
       var parts = [];
       if (votesDone) parts.push(votesDone + (votesDone === 1 ? ' result' : ' results'));
       if (formsDone) parts.push(formsDone + (formsDone === 1 ? ' form' : ' forms'));
-      toast('Synced ' + parts.join(' and ') + '.', 'success');
+
+      thStatusOverlay({
+        type: 'synced',
+        title: 'Sync complete',
+        sub: 'Synced ' + parts.join(' and ') + '.',
+        duration: 3200
+      });
       loadStreams(true);
+
+    } else {
+      var bg = document.getElementById('thStatusOverlayBg');
+      var syncingCardShowing = bg && bg.classList.contains('active') &&
+        (bg.classList.contains('type-online') || bg.classList.contains('type-syncing'));
+
+      if (syncingCardShowing) {
+        thStatusOverlay({
+          type: 'synced',
+          title: 'All up to date',
+          sub: 'No pending results or forms to sync.',
+          duration: 2600
+        });
+      }
     }
-  } catch (err) {
-    console.error('Sync failed:', err);
-  } finally {
-    syncing = false;
-    updateSyncPill();
-  }
-}
 
 window.addEventListener('load', syncOfflineData);
 setInterval(syncOfflineData, 30000);
@@ -3503,6 +3762,161 @@ function setHeroLabels(state, data) {
     }
   }
 }
+  /* ================================================================
+   TH STATUS OVERLAY — controller
+   Usage:
+     thStatusOverlay({ type: 'offline' });
+     thStatusOverlay({ type: 'synced', title: 'All synced', sub: '2 results uploaded.' });
+     thStatusOverlay('offline'); // shorthand
+================================================================ */
+(function () {
+  if (window.thStatusOverlay) return;
+
+  var DEFAULTS = {
+    offline: {
+      chip: 'OFFLINE MODE',
+      title: "You're offline",
+      sub: 'Your work is saved on this device and will sync automatically.',
+      icon: '<span class="th-wifi-off"><i class="fas fa-wifi"></i></span>'
+    },
+    online: {
+      chip: 'BACK ONLINE',
+      title: 'Back online',
+      sub: 'Syncing saved data with the server…',
+      icon: '<i class="fas fa-arrows-rotate th-spin"></i>'
+    },
+    syncing: {
+      chip: 'SYNCING',
+      title: 'Syncing…',
+      sub: 'Uploading saved items to the server.',
+      icon: '<i class="fas fa-arrows-rotate th-spin"></i>'
+    },
+    synced: {
+      chip: 'SYNCED',
+      title: 'All synced',
+      sub: 'Everything is up to date with the server.',
+      icon: '<i class="fas fa-check"></i>'
+    },
+    saved: {
+      chip: 'SAVED LOCALLY',
+      title: 'Saved on this phone',
+      sub: 'It will sync automatically when you reconnect.',
+      icon: '<i class="fas fa-cloud-arrow-up"></i>'
+    },
+    queued: {
+      chip: 'QUEUED',
+      title: 'Saved on this phone',
+      sub: 'Waiting to sync when the network improves.',
+      icon: '<i class="fas fa-clock"></i>'
+    },
+    ready: {
+      chip: 'OFFLINE READY',
+      title: 'Ready to work offline',
+      sub: 'Data is cached on this device.',
+      icon: '<i class="fas fa-cloud-arrow-down"></i>'
+    }
+  };
+
+  var bg, card, timer, hideTimer, isOpen = false, currentType = '';
+
+  function ensureDom() {
+    if (bg) return;
+    bg = document.getElementById('thStatusOverlayBg');
+    if (!bg) {
+      bg = document.createElement('div');
+      bg.id = 'thStatusOverlayBg';
+      bg.className = 'th-status-bg';
+      bg.setAttribute('role', 'status');
+      bg.setAttribute('aria-live', 'polite');
+      bg.innerHTML =
+        '<div class="th-status-card" id="thStatusCard">' +
+          '<div class="th-status-chip" id="thStatusChip"></div>' +
+          '<div class="th-status-icon" id="thStatusIcon"></div>' +
+          '<div class="th-status-title" id="thStatusTitle"></div>' +
+          '<div class="th-status-sub" id="thStatusSub"></div>' +
+          '<div class="th-status-hint" id="thStatusHint"><i class="fas fa-hand-pointer"></i> Tap anywhere to dismiss</div>' +
+          '<div class="th-status-drain"><div class="th-status-drain-fill"></div></div>' +
+        '</div>';
+      document.body.appendChild(bg);
+
+      bg.addEventListener('click', function () {
+        if (bg.dataset.dismissible === '1') hideNow();
+      });
+    }
+    card = document.getElementById('thStatusCard');
+  }
+
+  function hideNow() {
+    if (!bg) return;
+    clearTimeout(timer);
+    bg.classList.remove('active');
+    isOpen = false;
+    currentType = '';
+    setTimeout(function () {
+      if (!isOpen && bg) bg.style.pointerEvents = 'none';
+    }, 240);
+  }
+
+  function fill(opts) {
+    var type = opts.type || 'syncing';
+    var def = DEFAULTS[type] || DEFAULTS.syncing;
+    var duration = typeof opts.duration === 'number' ? opts.duration : 3000;
+    var dismissible = opts.dismissible !== false;
+    var sticky = !!opts.sticky || duration <= 0;
+
+    bg.className = 'th-status-bg type-' + type + (isOpen ? ' active' : '');
+    bg.classList.toggle('no-timer', sticky);
+    bg.dataset.dismissible = dismissible ? '1' : '0';
+
+    document.getElementById('thStatusChip').innerHTML = opts.chip || def.chip;
+    document.getElementById('thStatusIcon').innerHTML = opts.icon || def.icon;
+    document.getElementById('thStatusTitle').textContent = opts.title || def.title;
+    document.getElementById('thStatusSub').innerHTML = opts.sub || def.sub;
+    document.getElementById('thStatusHint').style.display = dismissible ? 'flex' : 'none';
+
+    bg.style.setProperty('--st-dur', duration + 'ms');
+
+    // Restart drain bar
+    var fillEl = bg.querySelector('.th-status-drain-fill');
+    if (fillEl && !sticky) {
+      fillEl.style.animation = 'none';
+      void fillEl.offsetWidth;
+      fillEl.style.animation = '';
+    }
+
+    clearTimeout(timer);
+    if (!sticky) {
+      timer = setTimeout(hideNow, duration);
+    }
+    currentType = type;
+  }
+
+  function thStatusOverlay(opts) {
+    if (typeof opts === 'string') opts = { type: opts };
+    opts = opts || {};
+    ensureDom();
+
+    var wasOpen = isOpen;
+    isOpen = true;
+    bg.style.pointerEvents = 'auto';
+
+    fill(opts);
+
+    if (!wasOpen) {
+      requestAnimationFrame(function () {
+        bg.classList.add('active');
+      });
+    } else {
+      // Morph in place smoothly
+      card.classList.remove('swap');
+      void card.offsetWidth;
+      card.classList.add('swap');
+    }
+  }
+
+  window.thStatusOverlay = thStatusOverlay;
+  window.thStatusOverlayHide = hideNow;
+})();
 // Start
   
 init();
