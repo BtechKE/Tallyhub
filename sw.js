@@ -1,7 +1,7 @@
-const CACHE_NAME = 'tallyhub-v44';            // bump on every deploy
+const CACHE_NAME = 'tallyhub-v45';            // bump on every deploy
 const ASSETS = [
-  './agent.html',
-  './index.html',
+  '/agent/',
+  '/index.html',
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css',
   'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0',
@@ -38,8 +38,8 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     const p = url.pathname;
     let key = null;
-    if (p.endsWith('/agent.html') || p.endsWith('/agent')) key = './agent.html';
-    else if (p === '/' || p.endsWith('/index.html') || p.endsWith('/index')) key = './index.html';
+    if (p === '/agent' || p === '/agent/' || p === '/agent/index.html') key = '/agent/';
+    else if (p === '/' || p === '/index.html') key = '/index.html';
 
     e.respondWith(
       fetch(req)
