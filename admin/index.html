@@ -6106,7 +6106,7 @@ function buildHierarchy(allCounties, allConsts, allWards, votesByWard, votesByCe
 }
   
 // ---- Report verification helpers ----
-var VERIFY_BASE_URL = 'https://tallyhub.co.ke/verify.html';
+var VERIFY_BASE_URL = 'https://tallyhub.co.ke/verify/';
 
 function reportScopeTitle(data) {
   if (data.posContext === 'MP' && data.targetConstId) {
@@ -8026,16 +8026,16 @@ function sendWhatsAppCredentials(phone, role, username, password, centreString =
     
     let actionText = '';
     let link = '';
-    if (role === 'Agent') {
-        actionText = 'to view your assigned streams';
-        link = 'https://tallyhub.co.ke/agent.html';
-    } else if (role === 'Gatekeeper') {
-        actionText = 'for the voter lookup portal';
-        link = 'https://tallyhub.co.ke/gatekeeper.html';
-    } else {
-        actionText = 'to view your live results dashboard';
-        link = 'https://tallyhub.co.ke/aspirant.html';
-    }
+  if (role === 'Agent') {
+    actionText = 'to view your assigned streams';
+    link = 'https://tallyhub.co.ke/agent/';
+} else if (role === 'Gatekeeper') {
+    actionText = 'for the voter lookup portal';
+    link = 'https://tallyhub.co.ke/gatekeeper/';
+} else {
+    actionText = 'to view your live results dashboard';
+    link = 'https://tallyhub.co.ke/aspirant/';
+}
 
     // Construct the centre text block
     let centreText = '';
