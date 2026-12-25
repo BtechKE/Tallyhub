@@ -1540,7 +1540,7 @@ window.addEventListener('offline', () => {
   thStatusOverlay({
     type: 'offline',
     title: "You're offline",
-    sub: 'Results will be saved on this phone and synced automatically when you reconnect.'
+    sub: 'Results will be saved on this Device and synced automatically when you reconnect.'
   });
   updateSyncPill();
 });
@@ -1661,7 +1661,7 @@ async function updateSyncPill() {
 
 // Shared success overlay used by both the offline and weak-network paths
 function showQueuedSuccess(streamCode, position, btn, title, sub) {
-  btn.innerHTML = '<i class="fas fa-check-circle"></i> Saved on phone';
+  btn.innerHTML = '<i class="fas fa-check-circle"></i> Saved on Device';
   btn.classList.add('is-queued');
 
   document.getElementById('successTitle').textContent = title;
@@ -1998,7 +1998,7 @@ async function prefetchOfflineData(force) {
       thStatusOverlay({
         type: 'ready',
         title: 'Ready to work offline',
-        sub: 'Streams, candidates and ballot data are cached on this phone.',
+        sub: 'Streams, candidates and ballot data are cached on this Device.',
         duration: 3000
       });
     } else {
@@ -2115,7 +2115,7 @@ function renderStreams() {
       var s = stStatus[p];
       var cls = 'todo', label = p + ': not submitted';
       if (s && s.status === 'submitted') {
-        if (s.pending) { cls = 'queued'; label = p + ': saved on phone, waiting to sync'; }
+        if (s.pending) { cls = 'queued'; label = p + ': saved on Device, waiting to sync'; }
         else { cls = 'done'; label = p + ': submitted'; }
       }
       return '<span class="c-chip ' + cls + '" title="' + escAttr(label) + '">' + esc(POSITION_SHORT[p]) + '</span>';
@@ -2314,7 +2314,7 @@ async function goToPositions(streamCode) {
     if (submitted) {
       var formOk = hasForm(code, pos);
       var meta = hit.pending
-        ? 'Saved on phone · waiting to sync'
+        ? 'Saved on Device · waiting to sync'
         : (formOk ? 'Submitted · form attached' : 'Submitted · form missing');
 
       if (formOk) {
@@ -2614,9 +2614,9 @@ async function submitNow() {
 
   // ---------- OFFLINE ----------
   if (!navigator.onLine) {
-    btn.innerHTML = '<i class="fas fa-save"></i> Saving on phone…';
+    btn.innerHTML = '<i class="fas fa-save"></i> Saving on Device…';
     await queueVote(streamCode, position, payload, totalCast, rejected);
-    showQueuedSuccess(streamCode, position, btn, 'Saved on this phone', 'It will sync automatically when you’re back online.');
+    showQueuedSuccess(streamCode, position, btn, 'Saved on this Device', 'It will sync automatically when you’re back online.');
     return;
   }
 
@@ -2681,8 +2681,8 @@ async function submitNow() {
 
       if (attempt >= maxRetries) {
         await queueVote(streamCode, position, payload, totalCast, rejected);
-        toast('Weak network. Saved on this phone, will sync automatically.', 'info');
-        showQueuedSuccess(streamCode, position, btn, 'Saved on this phone', 'It will sync automatically when the network improves.');
+        toast('Weak network. Saved on this Device, will sync automatically.', 'info');
+        showQueuedSuccess(streamCode, position, btn, 'Saved on this Device', 'It will sync automatically when the network improves.');
         return;
       }
 
@@ -2836,7 +2836,7 @@ async function goToReadonly(streamCode, position) {
         }
       } else {
         results = await offlineStore.getItem(resultKey);
-        if (!results) throw new Error('This result isn’t saved on this phone yet. Reconnect to view it.');
+        if (!results) throw new Error('This result isn’t saved on this Device yet. Reconnect to view it.');
       }
 
       if (!results || !results.length) {
@@ -2872,7 +2872,7 @@ async function goToReadonly(streamCode, position) {
     var html = '<div class="ro-info">' +
       '<div class="ro-info-row"><i class="fas fa-user-check"></i> Submitted by <strong>' + esc(meta.by) + '</strong></div>' +
       (meta.pending
-        ? '<div class="ro-info-row pending"><i class="fas fa-clock"></i> Saved on this phone · waiting to sync</div>'
+        ? '<div class="ro-info-row pending"><i class="fas fa-clock"></i> Saved on this Device · waiting to sync</div>'
         : '<div class="ro-info-row"><i class="fas fa-clock"></i> ' + esc(new Date(meta.at).toLocaleString()) + '</div>') +
       '<div class="ro-info-row"><i class="fas fa-lock"></i> Locked</div>' +
     '</div>';
@@ -3094,7 +3094,7 @@ async function handleFormUpload(event) {
     const result = await shrinkImage(file, 1600, 0.85);
 
     if (result.width > result.height) {
-      toast('Hold the phone upright and take a portrait photo of the form.', 'error');
+      toast('Hold the Phone upright and take a portrait photo of the form.', 'error');
       openUploadModal(currentFormStream, currentFormPos, isFormReplacement);
       return;
     }
@@ -3156,7 +3156,7 @@ async function executeFormUpload() {
 
   // ---------- OFFLINE ----------
   if (!navigator.onLine) {
-    btn.innerHTML = '<i class="fas fa-save"></i> Saving on phone…';
+    btn.innerHTML = '<i class="fas fa-save"></i> Saving on Device…';
     await offlineStore.setItem('form_' + currentFormStream + '_' + currentFormPos, {
       streamCode: currentFormStream,
       position: currentFormPos,
@@ -3166,7 +3166,7 @@ async function executeFormUpload() {
     await saveFormThumb(currentFormStream, currentFormPos, currentFormFile);
      thStatusOverlay({
       type: 'saved',
-      title: 'Form saved on phone',
+      title: 'Form saved on Device',
       sub: 'It will upload automatically when you are back online.',
       duration: 3000
     });
@@ -3375,7 +3375,7 @@ async function doLogout() {
 
   const ok = await thConfirm({
     title: 'Sign out?',
-    message: 'Unfinished entries stay saved as drafts on this phone.',
+    message: 'Unfinished entries stay saved as drafts on this Device.',
     confirmText: 'Sign out',
     cancelText: 'Stay',
     tone: 'danger',
@@ -3805,13 +3805,13 @@ function setHeroLabels(state, data) {
     },
     saved: {
       chip: 'SAVED LOCALLY',
-      title: 'Saved on this phone',
+      title: 'Saved on this Device',
       sub: 'It will sync automatically when you reconnect.',
       icon: '<i class="fas fa-cloud-arrow-up"></i>'
     },
     queued: {
       chip: 'QUEUED',
-      title: 'Saved on this phone',
+      title: 'Saved on this Device',
       sub: 'Waiting to sync when the network improves.',
       icon: '<i class="fas fa-clock"></i>'
     },
