@@ -736,9 +736,9 @@ async function doLogin() {
   
   btn.innerHTML = '<i class="fas fa-check"></i> <span>Success! Redirecting...</span>';
   
-  if (currentRole === 'admin') window.location.href = 'admin.html';
-  else if (currentRole === 'agent') window.location.href = 'agent.html';
-  else if (currentRole === 'aspirant') window.location.href = 'aspirant.html';
+    if (currentRole === 'admin') window.location.href = '/admin/';
+  else if (currentRole === 'agent') window.location.href = '/agent/';
+  else if (currentRole === 'aspirant') window.location.href = '/aspirant/';
 }
 
 // Helper to handle failed logins smoothly
