@@ -2938,60 +2938,7 @@ body::after {
     </div>
   </div>
 </div>
-<!-- ============================================================
-     EXPORT MODAL
-============================================================ -->
-<div class="modal-bg" id="exportModal" onclick="if(event.target===this) closeExportModal()">
-  <div class="modal" style="max-width:420px;">
-    <div class="modal-head">
-      <div>
-        <div class="modal-title">Generate PDF Report</div>
-        <div class="modal-sub">Pick a position to export the full report</div>
-      </div>
-      <button class="modal-close" onclick="closeExportModal()"><i class="fas fa-times"></i></button>
-    </div>
 
-    <div class="export-options" id="exportOptions">
-      <button class="export-opt" data-pos="President" onclick="selectExportPos('President')">
-        <i class="fas fa-flag"></i> <span>President</span> <i class="fas fa-check export-check"></i>
-      </button>
-      <button class="export-opt" data-pos="Governor" onclick="selectExportPos('Governor')">
-        <i class="fas fa-landmark"></i> <span>Governor</span> <i class="fas fa-check export-check"></i>
-      </button>
-      <button class="export-opt" data-pos="Senator" onclick="selectExportPos('Senator')">
-        <i class="fas fa-building-columns"></i> <span>Senator</span> <i class="fas fa-check export-check"></i>
-      </button>
-      <button class="export-opt" data-pos="MP" onclick="selectExportPos('MP')">
-        <i class="fas fa-user-tie"></i> <span>MP</span> <i class="fas fa-check export-check"></i>
-      </button>
-      <button class="export-opt" data-pos="Women Rep" onclick="selectExportPos('Women Rep')">
-        <i class="fas fa-venus"></i> <span>Women Rep</span> <i class="fas fa-check export-check"></i>
-      </button>
-      <button class="export-opt" data-pos="MCA" onclick="selectExportPos('MCA')">
-        <i class="fas fa-map-location-dot"></i> <span>MCA</span> <i class="fas fa-check export-check"></i>
-      </button>
-    </div>
-    <div class="form-group" id="exportConstWrap" style="display:none; margin-top: 15px;">
-      <label>Select Constituency</label>
-      <select id="exportConstId" class="form-control">
-        <option value="">— Select Constituency —</option>
-      </select>
-    </div>
-    
-    <div class="form-group" id="exportWardWrap" style="display:none; margin-top: 15px;">
-      <label>Select Ward</label>
-      <select id="exportWardId" class="form-control">
-        <option value="">— Select Ward —</option>
-      </select>
-    </div>
-    <div class="modal-actions">
-      <button class="btn btn-ghost" onclick="closeExportModal()">Cancel</button>
-      <button class="btn btn-primary" id="exportGoBtn" onclick="generatePDF()" disabled>
-        <i class="fas fa-file-pdf"></i> Generate PDF
-      </button>
-    </div>
-  </div>
-</div>
 
 <!-- ============================================================
      MODAL (CRUD)
@@ -3075,6 +3022,73 @@ body::after {
       <!-- Options will be injected here via JS -->
     </div>
     <button class="custom-select-cancel" onclick="closeCustomSelect()">Cancel</button>
+  </div>
+</div>
+  <!-- ============================================================
+     EXPORT STATUTORY FORMS MODAL
+============================================================ -->
+<div class="modal-bg" id="exportFormsModal" onclick="if(event.target===this) closeExportFormsModal()">
+  <div class="modal" style="max-width: 480px;">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">Export Statutory Forms</div>
+        <div class="modal-sub">Download a ZIP of form photos for the selected scope.</div>
+      </div>
+      <button class="modal-close" onclick="closeExportFormsModal()"><i class="fas fa-times"></i></button>
+    </div>
+
+    <div class="form-group">
+      <label>County</label>
+      <input id="expFormsCounty" disabled style="background:var(--primary-tint); font-weight:700; color:var(--primary-dark);">
+    </div>
+
+    <div class="form-group">
+      <label>Position</label>
+      <select id="expFormsPos" onchange="updateExportFormsPreview()">
+        <option value="President">President</option>
+        <option value="Governor">Governor</option>
+        <option value="Senator">Senator</option>
+        <option value="MP">MP</option>
+        <option value="Women Rep">Women Rep</option>
+        <option value="MCA">MCA</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>Constituency <span class="hint">(leave empty for entire county)</span></label>
+      <select id="expFormsConst" onchange="expFormsConstChanged()"></select>
+    </div>
+
+    <div class="form-group" id="expFormsWardWrap" style="display:none;">
+      <label>Ward <span class="hint">(optional)</span></label>
+      <select id="expFormsWard" onchange="expFormsWardChanged()"></select>
+    </div>
+
+    <div class="form-group" id="expFormsCentreWrap" style="display:none;">
+      <label>Centre <span class="hint">(optional)</span></label>
+      <select id="expFormsCentre"></select>
+    </div>
+
+    <div id="expFormsPreview" style="padding:12px; border-radius:12px; background:var(--primary-tint); font-size:13px; margin-bottom:12px;">
+      Checking…
+    </div>
+
+    <div id="expFormsProgress" style="display:none; margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700; margin-bottom:4px;">
+        <span id="expFormsProgressLabel">Preparing…</span>
+        <span id="expFormsProgressPct">0%</span>
+      </div>
+      <div style="height:8px; background:var(--border); border-radius:20px; overflow:hidden;">
+        <div id="expFormsProgressBar" style="width:0%; height:100%; background:var(--primary); transition:width 0.3s ease;"></div>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeExportFormsModal()">Cancel</button>
+      <button class="btn btn-primary" id="expFormsGoBtn" onclick="runExportForms()" disabled>
+        <i class="fas fa-download"></i> Download ZIP
+      </button>
+    </div>
   </div>
 </div>
 <script>
