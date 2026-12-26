@@ -2335,9 +2335,14 @@ body::after {
           <div class="section-title"><i class="fas fa-satellite-dish"></i> Submission Tracker</div>
           <div class="section-desc" id="trackerSub">Which streams have reported — and which haven't</div>
         </div>
-        <button class="btn btn-ghost btn-sm" onclick="refreshTracker(this)">
-          <i class="fas fa-sync-alt"></i> Refresh
-        </button>
+       <div style="display:flex; gap:8px; flex-wrap:wrap;">
+  <button class="btn btn-primary btn-sm" onclick="openExportFormsModal()">
+    <i class="fas fa-file-archive"></i> Export Forms
+  </button>
+  <button class="btn btn-ghost btn-sm" onclick="refreshTracker(this)">
+    <i class="fas fa-sync-alt"></i> Refresh
+  </button>
+</div>
       </div>
 
          <div class="tracker-filters" id="trackerFilters">
