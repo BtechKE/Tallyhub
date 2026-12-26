@@ -1143,6 +1143,88 @@ button { cursor: pointer; }
   background: linear-gradient(180deg, #FFFFFF 0%, #F8FCF5 100%) !important;
   border-color: rgba(126, 174, 92, 0.32) !important;
 }
+
+    /* ================================================================
+   AGENT — FLOATING POSITION CARDS (Positions screen)
+================================================================ */
+
+/* Breathing room so bottom shadows don't collide */
+.pos-list {
+  gap: 14px !important;
+  padding-bottom: 8px;
+}
+
+/* Base floating position card */
+.pos-list .pos-row {
+  position: relative;
+  z-index: 1;
+  background: #FFFFFF !important;
+  border: 1px solid rgba(26, 26, 25, 0.07) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(26, 26, 25, 0.05),
+    0 6px 14px -5px rgba(26, 26, 25, 0.14),
+    0 12px 22px -12px rgba(47, 125, 63, 0.22) !important;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease !important;
+}
+
+.pos-list .pos-row:hover {
+  transform: translateY(-2px) !important;
+  border-color: rgba(126, 174, 92, 0.35) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 4px rgba(26, 26, 25, 0.06),
+    0 10px 20px -6px rgba(26, 26, 25, 0.16),
+    0 16px 28px -14px rgba(47, 125, 63, 0.26) !important;
+}
+
+.pos-list .pos-row:active {
+  transform: translateY(0) scale(0.992) !important;
+}
+
+/* Completed positions — subtle green completion edge, still lifted */
+.pos-list .pos-row.is-done {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F8FCF5 100%) !important;
+  border-color: rgba(126, 174, 92, 0.32) !important;
+}
+
+/* Submitted but form missing — amber hint, still lifted */
+.pos-list .pos-row.is-form {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFDF6 100%) !important;
+  border-color: rgba(184, 134, 11, 0.28) !important;
+}
+
+/* Next up — keep the dark command card, give it a deep lift */
+.pos-list .pos-row.is-next {
+  background: var(--panel) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.30),
+    0 14px 28px -10px rgba(0, 0, 0, 0.55),
+    0 0 28px -8px rgba(165, 207, 131, 0.25) !important;
+}
+
+/* Todo — clean white floating card */
+.pos-list .pos-row.is-todo {
+  background: #FFFFFF !important;
+}
+
+/* Locked — keep dashed muted look, no lift */
+.pos-list .pos-row.is-locked {
+  background: var(--surface) !important;
+  box-shadow: none !important;
+  transform: none !important;
+  opacity: 0.72;
+}
+.pos-list .pos-row.is-locked:hover {
+  transform: none !important;
+  box-shadow: none !important;
+}
   </style>
 </head>
 <body>
