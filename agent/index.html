@@ -1094,6 +1094,55 @@ button { cursor: pointer; }
     transform: none !important;
   }
 }
+
+    /* ================================================================
+   AGENT — FLOATING STREAM CARDS (Stream 01, 02...) ONLY
+================================================================ */
+
+/* Give cards room so bottom shadows don't collide */
+.stream-list {
+  gap: 14px !important;
+  padding-bottom: 8px;
+}
+
+/* Elevated card look for stream rows only (not the hero gauge card) */
+.stream-list .stream-row.c-row {
+  position: relative;
+  z-index: 1;
+  background: #FFFFFF !important;
+  border: 1px solid rgba(26, 26, 25, 0.07) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(26, 26, 25, 0.05),
+    0 6px 14px -5px rgba(26, 26, 25, 0.14),
+    0 12px 22px -12px rgba(47, 125, 63, 0.22) !important;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease !important;
+}
+
+/* Slight lift + crisp border when pressed/hovered */
+.stream-list .stream-row.c-row:hover {
+  transform: translateY(-2px) !important;
+  border-color: rgba(126, 174, 92, 0.35) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 4px rgba(26, 26, 25, 0.06),
+    0 10px 20px -6px rgba(26, 26, 25, 0.16),
+    0 16px 28px -14px rgba(47, 125, 63, 0.26) !important;
+}
+
+.stream-list .stream-row.c-row:active {
+  transform: translateY(0) scale(0.992) !important;
+}
+
+/* Completed stream card — keep elevation, add subtle green edge */
+.stream-list .stream-row.c-row.is-complete {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F8FCF5 100%) !important;
+  border-color: rgba(126, 174, 92, 0.32) !important;
+}
   </style>
 </head>
 <body>
