@@ -1225,6 +1225,117 @@ button { cursor: pointer; }
   transform: none !important;
   box-shadow: none !important;
 }
+    /* ================================================================
+   AGENT — LIFTED CARDS ON ENTRY & READ-ONLY SCREENS
+================================================================ */
+
+/* 1. Entry candidate list — room so shadows don't collide */
+#candidateEntryList {
+  gap: 12px !important;
+  padding-bottom: 6px;
+}
+
+/* 2. Entry candidate cards — floating white cards */
+.candidate-entry {
+  position: relative;
+  z-index: 1;
+  background: #FFFFFF !important;
+  border: 1px solid rgba(26, 26, 25, 0.07) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(26, 26, 25, 0.05),
+    0 6px 14px -5px rgba(26, 26, 25, 0.14),
+    0 12px 22px -12px rgba(47, 125, 63, 0.22) !important;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease !important;
+}
+.candidate-entry.has-vote {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F8FCF5 100%) !important;
+  border-color: rgba(126, 174, 92, 0.42) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 4px rgba(26, 26, 25, 0.06),
+    0 10px 20px -6px rgba(26, 26, 25, 0.16),
+    0 16px 28px -14px rgba(47, 125, 63, 0.28) !important;
+}
+.candidate-entry:focus-within {
+  transform: translateY(-1px);
+  border-color: rgba(126, 174, 92, 0.65) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 4px rgba(26, 26, 25, 0.06),
+    0 10px 20px -6px rgba(26, 26, 25, 0.16),
+    0 18px 32px -14px rgba(47, 125, 63, 0.32) !important;
+}
+
+/* 3. Dark Turnout card — deeper lift, keeps command-card feel */
+.turnout-card {
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    0 2px 6px rgba(0, 0, 0, 0.28),
+    0 14px 30px -10px rgba(22, 24, 26, 0.45),
+    0 26px 48px -18px rgba(22, 24, 26, 0.40),
+    0 0 32px -12px rgba(165, 207, 131, 0.28) !important;
+}
+
+/* 4. Read-only top info card (Submitted by / Locked) */
+.ro-info {
+  position: relative;
+  z-index: 1;
+  background: #FFFFFF !important;
+  border: 1px solid rgba(26, 26, 25, 0.07) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(26, 26, 25, 0.05),
+    0 6px 14px -5px rgba(26, 26, 25, 0.12),
+    0 12px 22px -12px rgba(47, 125, 63, 0.18) !important;
+}
+
+/* 5. Read-only candidate result rows */
+.readonly-row {
+  position: relative;
+  z-index: 1;
+  background: #FFFFFF !important;
+  border: 1px solid rgba(26, 26, 25, 0.07) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(26, 26, 25, 0.05),
+    0 6px 14px -5px rgba(26, 26, 25, 0.14),
+    0 12px 22px -12px rgba(47, 125, 63, 0.22) !important;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease !important;
+}
+.readonly-row.leader {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F6FBF3 100%) !important;
+  border-color: rgba(126, 174, 92, 0.45) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 4px rgba(26, 26, 25, 0.06),
+    0 10px 20px -6px rgba(26, 26, 25, 0.16),
+    0 16px 28px -14px rgba(47, 125, 63, 0.28) !important;
+}
+
+/* 6. Statutory form thumbnail + attach button — subtle lift */
+.form-thumb {
+  border: 1px solid rgba(26, 26, 25, 0.08) !important;
+  box-shadow:
+    0 1px 2px rgba(26, 26, 25, 0.06),
+    0 8px 18px -6px rgba(26, 26, 25, 0.20),
+    0 18px 30px -14px rgba(47, 125, 63, 0.22) !important;
+}
+.form-attach-btn {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(26, 26, 25, 0.04),
+    0 8px 16px -6px rgba(26, 26, 25, 0.10),
+    0 14px 24px -14px rgba(47, 125, 63, 0.16) !important;
+}
   </style>
 </head>
 <body>
