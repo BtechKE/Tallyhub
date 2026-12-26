@@ -9819,7 +9819,189 @@ async function generateTurnoutAuditPDF() {
     if (maxDevInput && !maxDevInput.value) maxDevInput.value = 3;
   }
 }
+/* ================================================================
+   EXPORT STATUTORY FORMS (ZIP) — Route 1
+================================================================ */
+function openExportFormsModal() {
+  var countyName = COUNTIES.find(c => c.id === CURRENT_COUNTY)?.name || 'Current County';
+  document.getElementById('expFormsCounty').value = toTitleCase(countyName) + ' County';
 
+  // Constituencies for current county (with empty = whole county)
+  var constSel = document.getElementById('expFormsConst');
+  constSel.innerHTML = '<option value="">— Entire County —</option>' +
+    CONSTITUENCIES.filter(c => c.county_id === CURRENT_COUNTY)
+      .sort((a,b) => a.name.localeCompare(b.name))
+      .map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+
+  document.getElementById('expFormsWardWrap').style.display = 'none';
+  document.getElementById('expFormsCentreWrap').style.display = 'none';
+  document.getElementById('expFormsWard').innerHTML = '<option value="">— All Wards —</option>';
+  document.getElementById('expFormsCentre').innerHTML = '<option value="">— All Centres —</option>';
+  document.getElementById('expFormsProgress').style.display = 'none';
+  document.getElementById('expFormsProgressBar').style.width = '0%';
+  document.getElementById('expFormsGoBtn').disabled = true;
+
+  document.getElementById('exportFormsModal').classList.add('active');
+  updateExportFormsPreview();
+}
+
+function closeExportFormsModal() {
+  document.getElementById('exportFormsModal').classList.remove('active');
+}
+
+function expFormsConstChanged() {
+  var constId = document.getElementById('expFormsConst').value;
+  var wardWrap = document.getElementById('expFormsWardWrap');
+  var centreWrap = document.getElementById('expFormsCentreWrap');
+  if (!constId) {
+    wardWrap.style.display = 'none';
+    centreWrap.style.display = 'none';
+    updateExportFormsPreview();
+    return;
+  }
+  var wards = WARDS.filter(w => w.constituency_id === constId).sort((a,b) => a.name.localeCompare(b.name));
+  document.getElementById('expFormsWard').innerHTML = '<option value="">— All Wards —</option>' +
+    wards.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
+  wardWrap.style.display = 'block';
+  centreWrap.style.display = 'none';
+  updateExportFormsPreview();
+}
+
+function expFormsWardChanged() {
+  var wardId = document.getElementById('expFormsWard').value;
+  var centreWrap = document.getElementById('expFormsCentreWrap');
+  if (!wardId) { centreWrap.style.display = 'none'; updateExportFormsPreview(); return; }
+  var centres = CENTRES.filter(c => c.ward_id === wardId).sort((a,b) => a.name.localeCompare(b.name));
+  document.getElementById('expFormsCentre').innerHTML = '<option value="">— All Centres —</option>' +
+    centres.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  centreWrap.style.display = 'block';
+  updateExportFormsPreview();
+}
+
+function getExportFormsScope() {
+  var centreId = document.getElementById('expFormsCentre').value;
+  var wardId = document.getElementById('expFormsWard').value;
+  var constId = document.getElementById('expFormsConst').value;
+  if (centreId) return { level: 'centre', id: centreId };
+  if (wardId) return { level: 'ward', id: wardId };
+  if (constId) return { level: 'constituency', id: constId };
+  return { level: 'county', id: CURRENT_COUNTY };
+}
+
+async function updateExportFormsPreview() {
+  var pos = document.getElementById('expFormsPos').value;
+  var scope = getExportFormsScope();
+  var box = document.getElementById('expFormsPreview');
+  var btn = document.getElementById('expFormsGoBtn');
+
+  box.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Checking…';
+  btn.disabled = true;
+
+  try {
+    const { data, error } = await db.rpc('count_statutory_forms', {
+      p_position: pos, p_scope_level: scope.level, p_scope_id: scope.id
+    });
+    if (error) throw error;
+    box.innerHTML =
+      '<strong>' + data.forms.toLocaleString() + '</strong> form' + (data.forms === 1 ? '' : 's') + ' found · ' +
+      data.streams.toLocaleString() + ' stream' + (data.streams === 1 ? '' : 's') + ' in scope' +
+      (data.missing > 0 ? ' · <span style="color:var(--warning); font-weight:700;">' + data.missing + ' missing</span>' : ' · <span style="color:var(--success); font-weight:700;">none missing</span>');
+    btn.disabled = data.forms === 0;
+  } catch (e) {
+    box.innerHTML = '<span style="color:var(--danger);">Could not check count: ' + esc(e.message) + '</span>';
+  }
+}
+
+async function runExportForms() {
+  var pos = document.getElementById('expFormsPos').value;
+  var scope = getExportFormsScope();
+  var btn = document.getElementById('expFormsGoBtn');
+  var progWrap = document.getElementById('expFormsProgress');
+  var progBar = document.getElementById('expFormsProgressBar');
+  var progLbl = document.getElementById('expFormsProgressLabel');
+  var progPct = document.getElementById('expFormsProgressPct');
+
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Preparing…';
+  progWrap.style.display = 'block';
+
+  try {
+    // 1. List
+    const { data, error } = await db.rpc('list_statutory_forms', {
+      p_position: pos, p_scope_level: scope.level, p_scope_id: scope.id
+    });
+    if (error) throw error;
+    var items = (data.items || []);
+    if (!items.length) throw new Error('No forms found for this selection.');
+
+    // 2. Load JSZip from CDN (cached once by the service worker)
+    if (!window.JSZip) {
+      await new Promise((resolve, reject) => {
+        var s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
+        s.onload = resolve; s.onerror = () => reject(new Error('Could not load JSZip'));
+        document.head.appendChild(s);
+      });
+    }
+
+    var zip = new JSZip();
+    var success = 0, failed = 0;
+
+    // 3. Fetch each signed URL and add to zip
+    for (let i = 0; i < items.length; i++) {
+      var it = items[i];
+      progLbl.textContent = 'Fetching ' + (i + 1) + ' / ' + items.length + ' — ' + (it.centre_name || '');
+      progPct.textContent = Math.round(((i) / items.length) * 100) + '%';
+      progBar.style.width = Math.round(((i) / items.length) * 100) + '%';
+
+      try {
+        const { data: signed, error: signErr } = await db.storage
+          .from('form-photos').createSignedUrl(it.photo_url, 600);
+        if (signErr || !signed) throw signErr || new Error('No signed URL');
+
+        const resp = await fetch(signed.signedUrl);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const blob = await resp.blob();
+
+        var streamNum = String(it.stream_number || 0).padStart(2, '0');
+        var safeWard = String(it.ward_name || 'Ward').replace(/[^\w\s-]/g, '').trim();
+        var safeCentre = String(it.centre_name || 'Centre').replace(/[^\w\s-]/g, '').trim();
+        var filename = 'STR_' + streamNum + '_' + it.position.replace(/\s+/g, '') + '.jpg';
+        zip.file(safeWard + '/' + safeCentre + '/' + filename, blob);
+        success++;
+      } catch (err) {
+        failed++;
+        console.warn('Failed form', it.stream_code, err);
+      }
+
+      progBar.style.width = Math.round(((i + 1) / items.length) * 100) + '%';
+      progPct.textContent = Math.round(((i + 1) / items.length) * 100) + '%';
+    }
+
+    // 4. Generate zip
+    progLbl.textContent = 'Building ZIP (' + success + ' files)…';
+    var zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 3 } });
+
+    // 5. Download
+    var scopeLabel = scope.level === 'county' ? 'County'
+      : scope.level === 'constituency' ? (CONSTITUENCIES.find(c=>c.id===scope.id)?.name || 'Constituency')
+      : scope.level === 'ward' ? (WARDS.find(w=>w.id===scope.id)?.name || 'Ward')
+      : (CENTRES.find(c=>c.id===scope.id)?.name || 'Centre');
+    var ts = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    var zipName = 'TallyHub-' + pos.replace(/\s+/g, '') + '-' + scopeLabel.replace(/\s+/g, '') + '-' + ts + '.zip';
+
+    saveBlobAs(zipBlob, zipName);
+
+    toast('ZIP ready — ' + success + ' forms' + (failed ? ' (' + failed + ' failed)' : ''), failed ? 'info' : 'success');
+    closeExportFormsModal();
+  } catch (e) {
+    console.error(e);
+    toast('Export failed: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fas fa-download"></i> Download ZIP';
+  }
+}
 
 </script>
 </body>
