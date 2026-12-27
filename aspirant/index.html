@@ -4087,5 +4087,67 @@ document.addEventListener('error', function (e) {
 
 init();
 </script>
+  <!-- ============================================================
+     TALLYHUB BRANDING LOGO INJECTION (Footer + Topbar + Sheet)
+============================================================ -->
+<script>
+(function () {
+  var LOGO = 'https://mqafninsctppbkpwwmxx.supabase.co/storage/v1/object/public/branding/dark.png';
+
+  // 1. Footer logo
+  function addFooterLogo() {
+    var foot = document.querySelector('.foot');
+    if (!foot || document.getElementById('th-footer-logo')) return;
+    var wrap = document.createElement('div');
+    wrap.id = 'th-footer-logo';
+    wrap.style.cssText = 'display:flex; justify-content:center; margin-bottom:12px;';
+    wrap.innerHTML = '<img src="' + LOGO + '" alt="TallyHub — Trusted. Transparent. Together." style="height:56px; width:auto; display:block;">';
+    foot.insertBefore(wrap, foot.firstChild);
+  }
+
+  // 2. Topbar white pill logo
+  function addTopbarLogo() {
+    var left = document.querySelector('.topbar-left');
+    if (!left || document.getElementById('th-topbar-logo')) return;
+    var pill = document.createElement('div');
+    pill.id = 'th-topbar-logo';
+    pill.style.cssText = 'display:inline-flex; align-items:center; background:#fff; border-radius:12px; padding:4px 8px; box-shadow:0 2px 8px rgba(26,26,25,0.10); flex-shrink:0;';
+    pill.innerHTML = '<img src="' + LOGO + '" alt="TallyHub" style="height:24px; width:auto; display:block;">';
+    left.insertBefore(pill, left.firstChild);
+  }
+
+  // 3. Comparison sheet logo (injected whenever sheet content changes)
+  function addSheetLogo() {
+    var sheet = document.querySelector('.sheet');
+    if (!sheet || sheet.offsetParent === null) return;
+    if (document.getElementById('th-sheet-logo')) return;
+    var wrap = document.createElement('div');
+    wrap.id = 'th-sheet-logo';
+    wrap.style.cssText = 'text-align:center; margin-top:16px; padding-top:12px; border-top:1px solid var(--border);';
+    wrap.innerHTML = '<img src="' + LOGO + '" alt="TallyHub" style="height:38px; width:auto; opacity:0.9;">';
+    sheet.appendChild(wrap);
+  }
+
+  function run() {
+    addFooterLogo();
+    addTopbarLogo();
+    addSheetLogo();
+  }
+
+  document.addEventListener('DOMContentLoaded', run);
+  window.addEventListener('load', run);
+
+  // Re-check when comparison sheet opens / re-renders
+  var observer = new MutationObserver(function () {
+    addSheetLogo();
+  });
+  document.addEventListener('DOMContentLoaded', function () {
+    var sheetBg = document.querySelector('.sheet-bg');
+    if (sheetBg) observer.observe(sheetBg, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    var sheet = document.querySelector('.sheet');
+    if (sheet) observer.observe(sheet, { childList: true, subtree: true });
+  });
+})();
+</script>
 </body>
 </html>
