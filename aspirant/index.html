@@ -4087,8 +4087,8 @@ document.addEventListener('error', function (e) {
 
 init();
 </script>
-  <!-- ============================================================
-     TALLYHUB BRANDING LOGO INJECTION (Footer + Topbar + Sheet)
+<!-- ============================================================
+     TALLYHUB BRANDING LOGO INJECTION (Footer + Sheet only)
 ============================================================ -->
 <script>
 (function () {
@@ -4105,18 +4105,7 @@ init();
     foot.insertBefore(wrap, foot.firstChild);
   }
 
-  // 2. Topbar white pill logo
-  function addTopbarLogo() {
-    var left = document.querySelector('.topbar-left');
-    if (!left || document.getElementById('th-topbar-logo')) return;
-    var pill = document.createElement('div');
-    pill.id = 'th-topbar-logo';
-    pill.style.cssText = 'display:inline-flex; align-items:center; background:#fff; border-radius:12px; padding:4px 8px; box-shadow:0 2px 8px rgba(26,26,25,0.10); flex-shrink:0;';
-    pill.innerHTML = '<img src="' + LOGO + '" alt="TallyHub" style="height:24px; width:auto; display:block;">';
-    left.insertBefore(pill, left.firstChild);
-  }
-
-  // 3. Comparison sheet logo (injected whenever sheet content changes)
+  // 2. Comparison sheet logo
   function addSheetLogo() {
     var sheet = document.querySelector('.sheet');
     if (!sheet || sheet.offsetParent === null) return;
@@ -4130,14 +4119,12 @@ init();
 
   function run() {
     addFooterLogo();
-    addTopbarLogo();
     addSheetLogo();
   }
 
   document.addEventListener('DOMContentLoaded', run);
   window.addEventListener('load', run);
 
-  // Re-check when comparison sheet opens / re-renders
   var observer = new MutationObserver(function () {
     addSheetLogo();
   });
