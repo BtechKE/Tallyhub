@@ -4966,7 +4966,7 @@ function openAspirantModal() {
   var wardOpts = `<option value="">— Select ward —</option>` + WARDS.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
   
   openModal(modalHead('Add Aspirant', 'Grants live dashboard access') + `
-    <div class="form-group"><label>Full Name</label><input id="m_aspName" placeholder="e.g. John Doe"></div>
+    <div class="form-group"><label>Full Name</label><input id="m_aspName" placeholder="e.g. Muchiri Kimani"></div>
     <div class="form-group"><label>Position</label><select id="m_aspPosition" onchange="aspPosChanged()">${posOpts}</select></div>
     
     <div class="form-group" id="m_aspCountyWrap" style="display:none;"><label>County</label><select id="m_aspCounty">${countyOpts}</select></div>
