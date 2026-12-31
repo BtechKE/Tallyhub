@@ -1993,6 +1993,14 @@ if (USER.role === 'gatekeeper') {
   window.location.href = '/gatekeeper/';
   return;
 }
+  // Restrict positions to only those assigned to this agent.
+// NULL / empty = all positions (no change for existing agents).
+if (USER.assigned_positions && USER.assigned_positions.length) {
+  for (let i = POSITIONS.length - 1; i >= 0; i--) {
+    if (USER.assigned_positions.indexOf(POSITIONS[i]) === -1) POSITIONS.splice(i, 1);
+  }
+  if (POSITIONS.length === 0) toast('No positions assigned to this agent — contact admin.', 'error');
+}
   // --- 3. LOGIN GATE CHECK (Anti-Backdoor) ---
   try {
     if (navigator.onLine) {
