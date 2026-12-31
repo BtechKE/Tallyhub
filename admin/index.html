@@ -4992,6 +4992,26 @@ async function saveAgent(id) {
     if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = 'Save'; }
   }
 }
+
+function renderAspirantPositionPicker(selected) {
+  var box = document.getElementById('m_aspPositions');
+  if (!box) return;
+  var sel = selected || [];
+  box.innerHTML = POSITIONS.map(function (p) {
+    var checked = sel.indexOf(p) !== -1 ? ' checked' : '';
+    return '<label style="display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border:1.5px solid var(--border-strong); border-radius:8px; cursor:pointer; font-size:13px; background:var(--bg);">' +
+      '<input type="checkbox" class="asp-pos-cb" value="' + escAttr(p) + '"' + checked + ' style="width:auto; margin:0;">' +
+      esc(p) +
+      '</label>';
+  }).join('');
+}
+
+function readAspirantPositionPicker() {
+  var boxes = document.querySelectorAll('.asp-pos-cb:checked');
+  var arr = [];
+  boxes.forEach(function (cb) { arr.push(cb.value); });
+  return arr.length ? arr : null; // null = all positions visible (default)
+}
 function openAspirantModal() {
   var posOpts = POSITIONS.map(p => `<option value="${p}">${p}</option>`).join('');
   var countyOpts = `<option value="">— Select county —</option>` + COUNTIES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
@@ -5005,7 +5025,10 @@ function openAspirantModal() {
     <div class="form-group" id="m_aspCountyWrap" style="display:none;"><label>County</label><select id="m_aspCounty">${countyOpts}</select></div>
     <div class="form-group" id="m_aspConstWrap" style="display:none;"><label>Constituency</label><select id="m_aspConst">${constOpts}</select></div>
     <div class="form-group" id="m_aspWardWrap" style="display:none;"><label>Ward <span class="hint">(required for MCA)</span></label><select id="m_aspWard">${wardOpts}</select></div>
-    
+        <div class="form-group" id="m_aspPositionsWrap">
+      <label>Positions Visible in Dashboard <span class="hint">(leave all unchecked to see every position)</span></label>
+      <div id="m_aspPositions" style="display:flex; flex-wrap:wrap; gap:6px; padding:10px; border:1.5px solid var(--border-strong); border-radius:10px; background:var(--bg);"></div>
+    </div>
     <div class="form-row">
       <div class="form-group"><label>Login Code</label><input id="m_aspLogin" placeholder="e.g. JD123" style="text-transform:uppercase;"></div>
       <div class="form-group"><label>Email (for login)</label><input id="m_aspEmail" type="email"></div>
@@ -5014,22 +5037,36 @@ function openAspirantModal() {
     <div class="form-group"><label>Max Devices <span class="hint">(Default 3)</span></label><input id="m_aspMaxDevices" type="number" value="3"></div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveAspirant()">Save</button></div>
   `);
+  renderAspirantPositionPicker([]);
 }
-function aspPosChanged() { 
-  var pos = document.getElementById('m_aspPosition').value;
-  
-  // Governor, Senator, and Women Rep are County-wide. (President is National).
+function aspPosChanged() {
+  var posEl = document.getElementById('m_aspPosition');
+  var pos = posEl.value;
+  var prevPos = posEl.dataset.lastPos || '';
+
   var isCounty = (pos === 'Governor' || pos === 'Senator' || pos === 'Women Rep');
-  
-  // MP is Constituency-wide
   var isConst = (pos === 'MP');
-  
-  // MCA is Ward-specific
   var isWard = (pos === 'MCA');
-  
   document.getElementById('m_aspCountyWrap').style.display = isCounty ? 'block' : 'none';
   document.getElementById('m_aspConstWrap').style.display = isConst ? 'block' : 'none';
   document.getElementById('m_aspWardWrap').style.display = isWard ? 'block' : 'none';
+
+  // Auto-tick: if picker is empty → tick new position. If only previous position
+  // is ticked → swap to new position. If user has custom ticks → leave alone.
+  var picker = document.getElementById('m_aspPositions');
+  if (picker) {
+    var ticked = picker.querySelectorAll('.asp-pos-cb:checked');
+    if (ticked.length === 0) {
+      var cb = picker.querySelector('.asp-pos-cb[value="' + pos + '"]');
+      if (cb) cb.checked = true;
+    } else if (ticked.length === 1 && ticked[0].value === prevPos) {
+      ticked[0].checked = false;
+      var cb2 = picker.querySelector('.asp-pos-cb[value="' + pos + '"]');
+      if (cb2) cb2.checked = true;
+    }
+  }
+
+  posEl.dataset.lastPos = pos;
 }
 async function saveAspirant(id) {
   var name = document.getElementById('m_aspName').value.trim();
@@ -5057,15 +5094,15 @@ async function saveAspirant(id) {
   if (id) {
     // --- EDITING EXISTING ASPIRANT ---
     try {
-      const { data, error } = await db.from('aspirants').update({ 
+          const { data, error } = await db.from('aspirants').update({ 
         name: name, 
         position: pos, 
-        // FIX: Added pos !== 'President' so it saves NULL
         county_id: (pos !== 'President') ? county : null,
         constituency_id: (pos === 'MP') ? constId : null,
         ward_id: (pos === 'MCA') ? ward : null,
         login_code: login,
-        max_devices: maxDev 
+        max_devices: maxDev,
+        visible_positions: readAspirantPositionPicker()
       }).eq('id', id).select();
 
       if (error) throw error;
@@ -5098,7 +5135,16 @@ async function saveAspirant(id) {
     });
         // Inside saveAspirant(), after the RPC succeeds:
     if (error || !data.success) return toast(error?.message || 'Failed to create aspirant.', 'error');
-    
+        // Save visible_positions (RPC doesn't accept this field yet, so do a quick follow-up update)
+    var _visPos = readAspirantPositionPicker();
+    if (_visPos && data && data.success) {
+      try {
+        await db.from('aspirants')
+          .update({ visible_positions: _visPos })
+          .eq('login_code', login)
+          .eq('position', pos);
+      } catch (e) { console.warn('visible_positions save failed:', e); }
+    }
     // AUTO-OPEN WHATSAPP using the LOGIN CODE
     var aspirantPhone = document.getElementById('m_aspPhone') ? document.getElementById('m_aspPhone').value : '';
     if (aspirantPhone) {
@@ -5126,12 +5172,16 @@ function editAspirant(id) {
     <div class="form-group" id="m_aspCountyWrap" style="display:none;"><label>County</label><select id="m_aspCounty">${countyOpts}</select></div>
     <div class="form-group" id="m_aspConstWrap" style="display:none;"><label>Constituency</label><select id="m_aspConst">${constOpts}</select></div>
     <div class="form-group" id="m_aspWardWrap" style="display:none;"><label>Ward</label><select id="m_aspWard">${wardOpts}</select></div>
-    
+        <div class="form-group" id="m_aspPositionsWrap">
+      <label>Positions Visible in Dashboard <span class="hint">(leave all unchecked to see every position)</span></label>
+      <div id="m_aspPositions" style="display:flex; flex-wrap:wrap; gap:6px; padding:10px; border:1.5px solid var(--border-strong); border-radius:10px; background:var(--bg);"></div>
+    </div>
     <div class="form-group"><label>Login Code</label><input id="m_aspLogin" value="${escAttr(a.login_code)}" style="text-transform:uppercase;"></div>
      <div class="form-group"><label>Max Devices</label><input id="m_aspMaxDevices" type="number" value="${a.max_devices || 3}"></div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveAspirant('${esc(id)}')">Save</button></div>
   `);
   aspPosChanged();
+  renderAspirantPositionPicker(a.visible_positions || []);
 }
 // ================================================================
 //  ADMIN — RESULTS TAB (ward-aware MCA)
