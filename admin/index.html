@@ -4719,6 +4719,10 @@ function openAgentModal() {
         </div>
         <div style="font-size: 11px; color: var(--primary-dark); font-weight: 600; margin-top: 6px;">Selected: <span id="m_agentSelectedCount">0</span> streams</div>
       </div>
+            <div class="form-group" id="m_agentPositionsWrap" style="margin-top: 14px;">
+        <label>Assigned Positions <span class="hint">(leave all unchecked for all 6 positions)</span></label>
+        <div id="m_agentPositions" style="display:flex; flex-wrap:wrap; gap:6px; padding:10px; border:1.5px solid var(--border-strong); border-radius:10px; background:var(--bg);"></div>
+      </div>
     </div>
 
     <div class="modal-actions">
@@ -4726,9 +4730,29 @@ function openAgentModal() {
       <button class="btn btn-primary" onclick="saveAgent()">Save</button>
     </div>
   `);
+  renderAgentPositionPicker([]);
 }
 
-  function resolveAgentGeography(a) {
+function renderAgentPositionPicker(selected) {
+  var box = document.getElementById('m_agentPositions');
+  if (!box) return;
+  var sel = selected || [];
+  box.innerHTML = POSITIONS.map(function (p) {
+    var checked = sel.indexOf(p) !== -1 ? ' checked' : '';
+    return '<label style="display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border:1.5px solid var(--border-strong); border-radius:8px; cursor:pointer; font-size:13px; background:var(--bg);">' +
+      '<input type="checkbox" class="agent-pos-cb" value="' + escAttr(p) + '"' + checked + ' style="width:auto; margin:0;">' +
+      esc(p) +
+      '</label>';
+  }).join('');
+}
+
+function readAgentPositionPicker() {
+  var boxes = document.querySelectorAll('.agent-pos-cb:checked');
+  var arr = [];
+  boxes.forEach(function (cb) { arr.push(cb.value); });
+  return arr.length ? arr : null; // null = all positions (same as before)
+}
+ function resolveAgentGeography(a) {
   // Returns { county, constituency, ward, centre } for either role, or null.
   try {
     if (a.role === 'gatekeeper' && a.centre_id) {
@@ -4754,6 +4778,7 @@ function openAgentModal() {
   } catch (e) { return null; }
   return null;
 }
+  
 function editAgent(id) {
   var a = AGENTS.find(x => x.id === id); if (!a) return;
   var isGatekeeper = a.role === 'gatekeeper';
@@ -4805,6 +4830,11 @@ function editAgent(id) {
         </div>
         <div style="font-size: 11px; color: var(--primary-dark); font-weight: 600; margin-top: 6px;">Selected: <span id="m_agentSelectedCount">${agentSelectedStreams.length}</span> streams</div>
       </div>
+
+      <div class="form-group" id="m_agentPositionsWrap" style="margin-top: 14px; ${isGatekeeper ? 'display:none;' : ''}">
+        <label>Assigned Positions <span class="hint">(leave all unchecked for all 6 positions)</span></label>
+        <div id="m_agentPositions" style="display:flex; flex-wrap:wrap; gap:6px; padding:10px; border:1.5px solid var(--border-strong); border-radius:10px; background:var(--bg);"></div>
+      </div>
     </div>
 
     <div class="modal-actions">
@@ -4826,7 +4856,8 @@ function editAgent(id) {
         `<option value="${c.id}" ${c.id === geo.centre ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
 
     if (!isGatekeeper) {
-      renderAgentStreams();   // repopulate checkboxes and re-check existing streams
+      renderAgentStreams();
+      renderAgentPositionPicker(a.assigned_positions || []);
     }
   }
 }
@@ -4904,12 +4935,13 @@ async function saveAgent(id) {
 
     if (id) {
       // EDIT existing agent
-      const { data, error } = await db.from('agents').update({
+           const { data, error } = await db.from('agents').update({
         name: name,
         phone: phone,
         assigned_streams: streams,
         county_id: county_id,
-        max_devices: maxDev
+        max_devices: maxDev,
+        assigned_positions: readAgentPositionPicker()
       }).eq('id', id).select();
       if (error) throw error;
       if (!data || data.length === 0) throw new Error('Update failed.');
@@ -4925,14 +4957,15 @@ async function saveAgent(id) {
     var pw    = document.getElementById('m_agentPass').value;
     if (!email || !pw) throw new Error('Email and password required.');
 
-    const { data, error } = await db.rpc('admin_create_agent', {
-      p_email: email,
-      p_password: pw,
-      p_name: name,
-      p_phone: phone,
+    const { data, error } = await db.rpc('admin_create_agent', { 
+      p_email: email, 
+      p_password: pw, 
+      p_name: name, 
+      p_phone: phone, 
       p_streams: streams,
       p_county_id: county_id,
-      p_max_devices: maxDev
+      p_max_devices: maxDev,
+      p_assigned_positions: readAgentPositionPicker()
     });
     if (error || !data.success) throw new Error(error?.message || 'Failed to create agent.');
 
@@ -9856,24 +9889,26 @@ async function generateTurnoutAuditPDF() {
   }
 }
 
- function toggleAgentRoleFields() {
+function toggleAgentRoleFields() {
   var role = document.getElementById('agentRoleSelect')?.value || 'agent';
   var pickWrap    = document.getElementById('m_agentStreamPickWrap');
+  var posWrap     = document.getElementById('m_agentPositionsWrap');
   var sectionLbl  = document.getElementById('m_agentSectionLabel');
   var maxDevWrap  = document.getElementById('m_agentMaxDevicesWrap');
   var maxDevInput = document.getElementById('m_agentMaxDevices');
 
   if (role === 'gatekeeper') {
     if (pickWrap) pickWrap.style.display = 'none';
+    if (posWrap)  posWrap.style.display = 'none';
     if (sectionLbl) sectionLbl.innerHTML = '<i class="fas fa-map-pin"></i> Centre Assignment';
     if (maxDevWrap) maxDevWrap.style.display = 'none';
     if (maxDevInput) maxDevInput.value = 1;
-
     agentSelectedStreams = [];
     var countEl = document.getElementById('m_agentSelectedCount');
     if (countEl) countEl.textContent = '0';
   } else {
     if (pickWrap) pickWrap.style.display = '';
+    if (posWrap)  posWrap.style.display = '';
     if (sectionLbl) sectionLbl.innerHTML = '<i class="fas fa-map-marker-alt"></i> Assign Streams';
     if (maxDevWrap) maxDevWrap.style.display = '';
     if (maxDevInput && !maxDevInput.value) maxDevInput.value = 3;
