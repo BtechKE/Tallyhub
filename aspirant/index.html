@@ -1411,6 +1411,7 @@ function getCurrentTrackerContext() {
 function getVisibleTrackerPositions() {
   var ctx = getCurrentTrackerContext();
   return POSITIONS.filter(function(pos) {
+    if (!isPositionVisible(pos)) return false;
     if (pos === 'MCA') return !isPositionLocked(ctx.wardId, 'MCA');
     if (pos === 'MP') return !isPositionLocked(ctx.constId, 'MP');
     return !isPositionLocked(ctx.countyId, pos); // Governor, Senator, Women Rep, President
@@ -1651,6 +1652,47 @@ function manualRefresh() {
 async function loadOverview(silent) {
   if (!silent) setPulse('loading');
   try {
+        // ── Auto-refresh aspirant's visible_positions from DB ──
+    // So admin changes (add/remove positions) reflect without a reload.
+    if (USER && USER.userId && navigator.onLine) {
+      try {
+        const { data: fresh } = await db.from('aspirants')
+          .select('visible_positions')
+          .eq('auth_user_id', USER.userId)
+          .single();
+
+        if (fresh && typeof fresh.visible_positions !== 'undefined') {
+          var _newVis = fresh.visible_positions || null;
+          var _changed = JSON.stringify(_newVis || []) !== JSON.stringify(USER.visiblePositions || []);
+          USER.visiblePositions = _newVis;
+
+          // If the current tab is no longer allowed → switch to the first allowed one
+          if (!isPositionVisible(VIEW_POS)) {
+            var _firstAllowed = POSITIONS.find(isPositionVisible);
+            if (_firstAllowed) {
+              VIEW_POS = _firstAllowed;
+              DRILL_WARD = ''; DRILL_WARD_NAME = '';
+              DRILL_CENTRE = ''; DRILL_CENTRE_NAME = '';
+              DRILL_CONST_ID = ''; DRILL_CONST_NAME = '';
+              DRILL_DATA = null;
+              if (SCOPE_MODE === 'national') {
+                DRILL_LEVEL = DRILL_COUNTY_ID ? 'constituency' : 'county';
+              } else if (SCOPE_MODE === 'county')       DRILL_LEVEL = 'constituency';
+              else if (SCOPE_MODE === 'constituency')   DRILL_LEVEL = 'ward';
+              else if (SCOPE_MODE === 'ward')           DRILL_LEVEL = 'centre';
+
+              // If user is on War Room view, refresh it for the new position
+              if (CURRENT_VIEW === 'warroom') { setTimeout(function(){ loadWarRoom(); }, 50); }
+            }
+          }
+
+          // If assignment changed and the user is on tracker view, refresh it too
+          if (_changed && CURRENT_VIEW === 'tracker' && TRACKER_DATA) {
+            setTimeout(function(){ fetchTrackerLevel(true); }, 50);
+          }
+        }
+      } catch (e) { console.warn('[Aspirant] Profile refresh failed:', e); }
+    }
     try {
       const { data: lockData, error: lockErr } = await db
         .from('position_locks')
