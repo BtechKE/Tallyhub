@@ -1820,6 +1820,21 @@ var isPoppingState = false;
 let syncing = false;   // prevents two syncs running at once
 
 const POSITIONS = ['President', 'Governor', 'Senator', 'MP', 'Women Rep', 'MCA'];
+const ALL_POSITIONS = ['President', 'Governor', 'Senator', 'MP', 'Women Rep', 'MCA'];
+
+// Rebuilds POSITIONS from ALL_POSITIONS using USER.assigned_positions
+// NULL / empty array = all six positions
+function applyAssignedPositions() {
+  var assigned = USER && USER.assigned_positions;
+  var next;
+  if (assigned && assigned.length) {
+    next = ALL_POSITIONS.filter(function (p) { return assigned.indexOf(p) !== -1; });
+  } else {
+    next = ALL_POSITIONS.slice();
+  }
+  POSITIONS.length = 0;
+  next.forEach(function (p) { POSITIONS.push(p); });
+}
 const POSITION_ICONS = {
   'President': 'fa-flag', 'Governor': 'fa-landmark', 'Senator': 'fa-scale-balanced',
   'MP': 'fa-location-dot', 'Women Rep': 'fa-person-dress', 'MCA': 'fa-house'
@@ -1993,14 +2008,8 @@ if (USER.role === 'gatekeeper') {
   window.location.href = '/gatekeeper/';
   return;
 }
-  // Restrict positions to only those assigned to this agent.
-// NULL / empty = all positions (no change for existing agents).
-if (USER.assigned_positions && USER.assigned_positions.length) {
-  for (let i = POSITIONS.length - 1; i >= 0; i--) {
-    if (USER.assigned_positions.indexOf(POSITIONS[i]) === -1) POSITIONS.splice(i, 1);
-  }
-  if (POSITIONS.length === 0) toast('No positions assigned to this agent — contact admin.', 'error');
-}
+applyAssignedPositions();
+if (POSITIONS.length === 0) toast('No positions assigned to this agent — contact admin.', 'error');
   // --- 3. LOGIN GATE CHECK (Anti-Backdoor) ---
   try {
     if (navigator.onLine) {
@@ -2068,6 +2077,41 @@ async function loadStreams(silent) {
       if (await loadFromCache()) return;
       throw new Error("No saved streams on this phone yet. Connect to the internet once to download them.");
     }
+        // Refresh agent profile — assigned_positions / assigned_streams may have changed in admin
+    try {
+      var authUid = USER.auth_user_id;
+      if (!authUid) {
+        const { data: { user: authUser } } = await db.auth.getUser();
+        authUid = authUser && authUser.id;
+      }
+      if (authUid) {
+        const { data: freshProfile } = await db.from('agents')
+          .select('*')
+          .eq('auth_user_id', authUid)
+          .single();
+
+        if (freshProfile) {
+          var before = POSITIONS.join('|');
+          Object.assign(USER, freshProfile);
+          await offlineStore.setItem('cached_user_profile', freshProfile);
+          applyAssignedPositions();
+          var after = POSITIONS.join('|');
+
+          if (before !== after) {
+            // Assignment changed — handle the screen the agent is currently on
+            if (document.getElementById('screenPositions').classList.contains('active') && currentStream) {
+              goToPositions(currentStream.code);
+            } else if ((document.getElementById('screenEntry').classList.contains('active') ||
+                        document.getElementById('screenReadonly').classList.contains('active')) &&
+                       currentPosition && POSITIONS.indexOf(currentPosition) === -1) {
+              toast('Your assignment changed. Returning to positions.', 'info');
+              goToPositions(currentStream ? currentStream.code : null);
+            }
+          }
+        }
+      }
+    } catch (e) { console.warn('Profile refresh failed (using cached):', e); }
+    
     const { data: streamsData, error: streamErr } = await db.from('streams')
       .select('code, stream_number, centre_id, ward_id, constituency_id, county_id, centres(name)')
       .in('code', USER.assigned_streams || []);
