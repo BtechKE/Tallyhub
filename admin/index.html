@@ -2980,7 +2980,62 @@ body::after {
   </div>
 </div>
 
+<!-- ============================================================
+     EXPORT MODAL (Results PDF)
+============================================================ -->
+<div class="modal-bg" id="exportModal" onclick="if(event.target===this) closeExportModal()">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">Generate PDF Report</div>
+        <div class="modal-sub">Pick a position to export the full report</div>
+      </div>
+      <button class="modal-close" onclick="closeExportModal()"><i class="fas fa-times"></i></button>
+    </div>
 
+    <div class="export-options" id="exportOptions">
+      <button class="export-opt" data-pos="President" onclick="selectExportPos('President')">
+        <i class="fas fa-flag"></i> <span>President</span> <i class="fas fa-check export-check"></i>
+      </button>
+      <button class="export-opt" data-pos="Governor" onclick="selectExportPos('Governor')">
+        <i class="fas fa-landmark"></i> <span>Governor</span> <i class="fas fa-check export-check"></i>
+      </button>
+      <button class="export-opt" data-pos="Senator" onclick="selectExportPos('Senator')">
+        <i class="fas fa-building-columns"></i> <span>Senator</span> <i class="fas fa-check export-check"></i>
+      </button>
+      <button class="export-opt" data-pos="MP" onclick="selectExportPos('MP')">
+        <i class="fas fa-user-tie"></i> <span>MP</span> <i class="fas fa-check export-check"></i>
+      </button>
+      <button class="export-opt" data-pos="Women Rep" onclick="selectExportPos('Women Rep')">
+        <i class="fas fa-venus"></i> <span>Women Rep</span> <i class="fas fa-check export-check"></i>
+      </button>
+      <button class="export-opt" data-pos="MCA" onclick="selectExportPos('MCA')">
+        <i class="fas fa-map-location-dot"></i> <span>MCA</span> <i class="fas fa-check export-check"></i>
+      </button>
+    </div>
+
+    <div class="form-group" id="exportConstWrap" style="display:none; margin-top: 15px;">
+      <label>Select Constituency</label>
+      <select id="exportConstId" class="form-control">
+        <option value="">— Select Constituency —</option>
+      </select>
+    </div>
+
+    <div class="form-group" id="exportWardWrap" style="display:none; margin-top: 15px;">
+      <label>Select Ward</label>
+      <select id="exportWardId" class="form-control">
+        <option value="">— Select Ward —</option>
+      </select>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeExportModal()">Cancel</button>
+      <button class="btn btn-primary" id="exportGoBtn" onclick="generatePDF()" disabled>
+        <i class="fas fa-file-pdf"></i> Generate PDF
+      </button>
+    </div>
+  </div>
+</div>
 <!-- ============================================================
      MODAL (CRUD)
 ============================================================ -->
