@@ -1625,7 +1625,7 @@ function startAutoRefresh() {
   refreshTimer = setInterval(function () {
     if (document.hidden) return;
     // Just refresh the whole overview silently. It's fast enough in V3.
-    if (lastRefreshAt && Date.now() - lastRefreshAt < 4.5 * 60 * 1000) return; 
+    if (lastRefreshAt && Date.now() - lastRefreshAt < 1 * 60 * 1000) return; 
     silentRefresh();
   }, 30000);
 }
