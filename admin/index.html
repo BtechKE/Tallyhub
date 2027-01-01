@@ -6431,20 +6431,14 @@ function loadTallyHubLogo() {
   });
   return __TH_LOGO_PROMISE;
 }
-
-// Centered logo inside a clean white rounded badge — used on pale-green cover pages
+// Logo centered directly on the cover (no white box/border)
 function drawLogoBadge(doc, logo, centerX, y, heightMm) {
   if (!logo || !logo.dataUrl) return y;
   var h = heightMm || 27;
   var w = h * (logo.ratio || 1.5);
-  var padX = 9, padY = 6;
   var x = centerX - w / 2;
-  doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(220, 232, 210);
-  doc.setLineWidth(0.3);
-  doc.roundedRect(x - padX, y - padY, w + padX * 2, h + padY * 2, 5, 5, 'FD');
   doc.addImage(logo.dataUrl, 'PNG', x, y, w, h);
-  return y + h + padY;
+  return y + h;
 }
 
 // Small logo inline — used in page headers & sign-off blocks
