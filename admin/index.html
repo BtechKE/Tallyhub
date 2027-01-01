@@ -6339,8 +6339,82 @@ async function getBase64ImageFromUrl(imageUrl, retries = 2) {
     img.src = imageUrl;
   });
 }
+/* ================================================================
+   TALLYHUB REPORT BRANDING — single master logo from Supabase
+================================================================ */
+var __TH_LOGO_PROMISE = null;
+function loadTallyHubLogo() {
+  if (__TH_LOGO_PROMISE) return __TH_LOGO_PROMISE;
+  __TH_LOGO_PROMISE = new Promise(function (resolve) {
+    var url = 'https://mqafninsctppbkpwwmxx.supabase.co/storage/v1/object/public/branding/dark.png';
+    fetch(url, { cache: 'force-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(function (blob) {
+        return new Promise(function (res, rej) {
+          var fr = new FileReader();
+          fr.onload = function () { res(fr.result); };
+          fr.onerror = rej;
+          fr.readAsDataURL(blob);
+        });
+      })
+      .then(function (dataUrl) {
+        return new Promise(function (res) {
+          var img = new Image();
+          img.onload = function () {
+            var ratio = (img.naturalWidth && img.naturalHeight) ? (img.naturalWidth / img.naturalHeight) : 1.5;
+            res({ dataUrl: dataUrl, ratio: ratio || 1.5 });
+          };
+          img.onerror = function () { res({ dataUrl: dataUrl, ratio: 1.5 }); };
+          img.src = dataUrl;
+        });
+      })
+      .then(resolve)
+      .catch(function (e) {
+        console.warn('TallyHub logo load failed (using text fallback):', e);
+        resolve(null);
+      });
+  });
+  return __TH_LOGO_PROMISE;
+}
 
+// Centered logo inside a clean white rounded badge — used on pale-green cover pages
+function drawLogoBadge(doc, logo, centerX, y, heightMm) {
+  if (!logo || !logo.dataUrl) return y;
+  var h = heightMm || 27;
+  var w = h * (logo.ratio || 1.5);
+  var padX = 9, padY = 6;
+  var x = centerX - w / 2;
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(220, 232, 210);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(x - padX, y - padY, w + padX * 2, h + padY * 2, 5, 5, 'FD');
+  doc.addImage(logo.dataUrl, 'PNG', x, y, w, h);
+  return y + h + padY;
+}
+
+// Small logo inline — used in page headers & sign-off blocks
+function drawLogoInline(doc, logo, x, y, heightMm) {
+  if (!logo || !logo.dataUrl) return x;
+  var h = heightMm || 6.5;
+  var w = h * (logo.ratio || 1.5);
+  doc.addImage(logo.dataUrl, 'PNG', x, y, w, h);
+  return x + w;
+}
+
+// Faded centered logo watermark
+function drawLogoWatermark(doc, logo, pageW, pageH, opacity) {
+  if (!logo || !logo.dataUrl) return;
+  var w = 112;
+  var h = w / (logo.ratio || 1.5);
+  var x = (pageW - w) / 2;
+  var y = (pageH - h) / 2;
+  doc.saveGraphicsState();
+  doc.setGState(new doc.GState({ opacity: opacity != null ? opacity : 0.06 }));
+  doc.addImage(logo.dataUrl, 'PNG', x, y, w, h, undefined, 'FAST');
+  doc.restoreGraphicsState();
+}
 async function buildPositionPDF(data) {
+  var logo = await loadTallyHubLogo();
   var jsPDF = window.jspdf.jsPDF;
   var doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
   var pageW = 210, pageH = 297, marginL = 14, marginR = 14;
@@ -6583,11 +6657,17 @@ function drawWardMatrixTable(wardName, centres, candidatesList, currentY, drawTi
   doc.setFillColor(GREEN[0], GREEN[1], GREEN[2]);
   doc.rect(0, 0, pageW, 12, 'F');
 
-  doc.setTextColor(INK[0], INK[1], INK[2]);
-  doc.setFontSize(32); doc.setFont('helvetica', 'bold');
-  doc.text('TallyHub', pageW / 2, 45, { align: 'center' });
-  doc.setFontSize(14); doc.setFont('helvetica', 'normal'); doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
-  doc.text('Secure Election Tally System', pageW / 2, 53, { align: 'center' });
+    if (logo) {
+    drawLogoBadge(doc, logo, pageW / 2, 24, 27);
+    doc.setFontSize(12.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
+    doc.text('Secure Election Tally System', pageW / 2, 66, { align: 'center' });
+  } else {
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.setFontSize(32); doc.setFont('helvetica', 'bold');
+    doc.text('TallyHub', pageW / 2, 45, { align: 'center' });
+    doc.setFontSize(14); doc.setFont('helvetica', 'normal'); doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
+    doc.text('Secure Election Tally System', pageW / 2, 53, { align: 'center' });
+  }
 
   doc.setFontSize(16); doc.setFont('helvetica', 'bold'); doc.setTextColor(INK[0], INK[1], INK[2]);
   doc.text('OFFICIAL PROVISIONAL', pageW / 2, 95, { align: 'center' });
@@ -6621,11 +6701,15 @@ function drawWardMatrixTable(wardName, centres, candidatesList, currentY, drawTi
     doc.text('The original copy of this document can be downloaded and compared.', pageW / 2, qrY + qrSize + 18, { align: 'center' });
   }
 
-  doc.saveGraphicsState();
-  doc.setGState(new doc.GState({opacity: 0.15}));
-  doc.setFontSize(80); doc.setFont('helvetica', 'bold'); doc.setTextColor(GREEN[0], GREEN[1], GREEN[2]);
-  doc.text('TALLYHUB', pageW / 2, pageH / 2, { align: 'center', angle: 45 });
-  doc.restoreGraphicsState();
+   if (logo) {
+    drawLogoWatermark(doc, logo, pageW, pageH, 0.09);
+  } else {
+    doc.saveGraphicsState();
+    doc.setGState(new doc.GState({opacity: 0.15}));
+    doc.setFontSize(80); doc.setFont('helvetica', 'bold'); doc.setTextColor(GREEN[0], GREEN[1], GREEN[2]);
+    doc.text('TALLYHUB', pageW / 2, pageH / 2, { align: 'center', angle: 45 });
+    doc.restoreGraphicsState();
+  }
 
   // ==========================================
   // PAGE 2: EXECUTIVE SUMMARY
@@ -6842,6 +6926,7 @@ function drawWardMatrixTable(wardName, centres, candidatesList, currentY, drawTi
   doc.setFontSize(7.5); doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]); doc.setFont('helvetica', 'italic');
   var noteLines = doc.splitTextToSize('This page must be signed and stamped to be valid.', stampX - marginL - 8);
   doc.text(noteLines, marginL, stampY + 38);
+  if (logo) drawLogoInline(doc, logo, marginL, pageH - 23, 7);
   
   // HEADERS & FOOTERS
   var totalPages = Number(doc.internal.getNumberOfPages()); 
@@ -6852,14 +6937,14 @@ function drawWardMatrixTable(wardName, centres, candidatesList, currentY, drawTi
       
       doc.saveGraphicsState();
       doc.setGState(new doc.GState({opacity: 0.05}));
-      doc.setFontSize(60); doc.setFont('helvetica', 'bold'); doc.setTextColor(165, 207, 131);
-      doc.text('TALLYHUB', pageW / 2, pageH / 2, { align: 'center', angle: 45 });
-      doc.restoreGraphicsState();
+          drawLogoWatermark(doc, logo, pageW, pageH, 0.05);
 
       doc.setDrawColor(230, 230, 230); doc.setLineWidth(0.2);
       doc.line(marginL, 12, pageW - marginR, 12);
+      var hdrX = marginL;
+      if (logo) hdrX = drawLogoInline(doc, logo, marginL, 4.2, 6.5) + 3;
       doc.setFontSize(8); doc.setTextColor(150, 150, 150); doc.setFont('helvetica', 'normal');
-      doc.text('TallyHub Official Provisional Report', marginL, 9);
+      doc.text('TallyHub Official Provisional Report', hdrX, 9);
       doc.text(scopeTitle, pageW - marginR, 9, { align: 'right' });
 
       doc.line(marginL, pageH - 12, pageW - marginR, pageH - 12);
@@ -8689,6 +8774,7 @@ async function generateWarRoomPDF() {
 //  THE PDF
 // ---------------------------------------------------------------------
 async function buildAuditPDF(m) {
+  var logo = await loadTallyHubLogo();
   var jsPDF = window.jspdf.jsPDF;
   var doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
   var pageW = 210, pageH = 297, mL = 14, mR = 14, cw = pageW - mL - mR;
@@ -8717,8 +8803,13 @@ async function buildAuditPDF(m) {
   // ============ PAGE 1 — COVER ============
   fc(GREEN_SOFT); doc.rect(0, 0, pageW, pageH, 'F');
   fc(GREEN); doc.rect(0, 0, pageW, 14, 'F');
-  tc(INK); font('bold', 32); doc.text('TallyHub', pageW / 2, 46, { align: 'center' });
-  font('normal', 12); tc(SLATE); doc.text('Secure Election Tally System', pageW / 2, 54, { align: 'center' });
+    if (logo) {
+    drawLogoBadge(doc, logo, pageW / 2, 24, 27);
+    font('normal', 12); tc(SLATE); doc.text('Secure Election Tally System', pageW / 2, 66, { align: 'center' });
+  } else {
+    tc(INK); font('bold', 32); doc.text('TallyHub', pageW / 2, 46, { align: 'center' });
+    font('normal', 12); tc(SLATE); doc.text('Secure Election Tally System', pageW / 2, 54, { align: 'center' });
+  }
 
   font('bold', 24); tc(INK); doc.text('ELECTION AUDIT REPORT', pageW / 2, 92, { align: 'center' });
   font('italic', 12.5); tc(SLATE); doc.text('Ripoti ya Ukaguzi wa Uchaguzi', pageW / 2, 100, { align: 'center' });
@@ -8963,10 +9054,19 @@ async function buildAuditPDF(m) {
   });
   y = doc.lastAutoTable.finalY + 8;
   y = room(y, 40);
-  font('bold', 8.5); tc(INK); doc.text('Prepared by TallyHub  /  Imeandaliwa na TallyHub', mL, y);
-  font('normal', 8.5); tc(SLATE);
-  doc.text('Report code: ' + m.verifyCode + '     Fingerprint: ' + fpShort, mL, y + 5);
-  doc.text('Verify at: ' + verifyUrl, mL, y + 10);
+   if (logo) {
+    drawLogoInline(doc, logo, mL, y - 2, 13);
+    var tx = mL + 23;
+    font('bold', 8.5); tc(INK); doc.text('Prepared by TallyHub  /  Imeandaliwa na TallyHub', tx, y + 1);
+    font('normal', 8); tc(SLATE);
+    doc.text('Report code: ' + m.verifyCode + '   ·   Fingerprint: ' + fpShort, tx, y + 6);
+    doc.text('Verify at: ' + verifyUrl, tx, y + 11);
+  } else {
+    font('bold', 8.5); tc(INK); doc.text('Prepared by TallyHub  /  Imeandaliwa na TallyHub', mL, y);
+    font('normal', 8.5); tc(SLATE);
+    doc.text('Report code: ' + m.verifyCode + '     Fingerprint: ' + fpShort, mL, y + 5);
+    doc.text('Verify at: ' + verifyUrl, mL, y + 10);
+  }
   var sx = pageW - mR - 70;
   dc(SLATE); doc.setLineWidth(0.3); doc.line(sx, y + 12, pageW - mR, y + 12);
   font('italic', 7.5); tc(MUTED); doc.text('TallyHub representative signature  /  Sahihi', sx, y + 16);
@@ -8975,12 +9075,12 @@ async function buildAuditPDF(m) {
   var total = doc.internal.getNumberOfPages();
   for (var i = 2; i <= total; i++) {
     doc.setPage(i);
-    doc.saveGraphicsState(); doc.setGState(new doc.GState({ opacity: 0.04 }));
-    font('bold', 60); tc(GREEN); doc.text('TALLYHUB', pageW / 2, pageH / 2, { align: 'center', angle: 45 });
-    doc.restoreGraphicsState();
+      drawLogoWatermark(doc, logo, pageW, pageH, 0.05);
     dc(LINE); doc.setLineWidth(0.2); doc.line(mL, 12, pageW - mR, 12);
+    var hdrX = mL;
+    if (logo) hdrX = drawLogoInline(doc, logo, mL, 4.2, 6.5) + 3;
     font('normal', 8); tc(MUTED);
-    doc.text('TallyHub Election Audit Report', mL, 9);
+    doc.text('TallyHub Election Audit Report', hdrX, 9);
     doc.text(m.position + '  |  ' + scopeTitle, pageW - mR, 9, { align: 'right' });
     doc.line(mL, pageH - 12, pageW - mR, pageH - 12);
     doc.text('Data as at ' + audFmt(m.cutoff), mL, pageH - 7);
@@ -9031,6 +9131,7 @@ function updateRepLogScopes() {
   }
 }
 async function generateReplacementLogPDF() {
+  const logo = await loadTallyHubLogo();
   const pos = document.getElementById('repLogPos').value;
   const scopeId = document.getElementById('repLogScope').value;
   const scopeText = document.getElementById('repLogScope').options[document.getElementById('repLogScope').selectedIndex].text;
@@ -9153,11 +9254,16 @@ async function generateReplacementLogPDF() {
     doc.setFillColor(244, 249, 237); doc.rect(0, 0, pageW, pageH, 'F');
     doc.setFillColor(GREEN[0], GREEN[1], GREEN[2]); doc.rect(0, 0, pageW, 12, 'F');
     
-    doc.setFontSize(32); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
-    doc.text('TallyHub', pageW / 2, 45, { align: 'center' });
-    doc.setFontSize(14); doc.setFont('helvetica', 'normal'); doc.setTextColor(...SLATE);
-    doc.text('Secure Election Tally System', pageW / 2, 53, { align: 'center' });
-    
+      if (logo) {
+      drawLogoBadge(doc, logo, pageW / 2, 22, 27);
+      doc.setFontSize(12.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(...SLATE);
+      doc.text('Secure Election Tally System', pageW / 2, 64, { align: 'center' });
+    } else {
+      doc.setFontSize(32); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
+      doc.text('TallyHub', pageW / 2, 45, { align: 'center' });
+      doc.setFontSize(14); doc.setFont('helvetica', 'normal'); doc.setTextColor(...SLATE);
+      doc.text('Secure Election Tally System', pageW / 2, 53, { align: 'center' });
+    }
     doc.setFontSize(16); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
     doc.text('FORM REPLACEMENT LOG', pageW / 2, 85, { align: 'center' });
     doc.text('Kumbukumbu ya Mabadiliko ya Fomu', pageW / 2, 93, { align: 'center' });
@@ -9186,11 +9292,15 @@ async function generateReplacementLogPDF() {
       doc.text('The original copy of this document can be downloaded and compared.', pageW / 2, qrY + qrSize + 18, { align: 'center' });
     }
 
-    doc.saveGraphicsState();
-    doc.setGState(new doc.GState({opacity: 0.15}));
-    doc.setFontSize(80); doc.setFont('helvetica', 'bold'); doc.setTextColor(...GREEN);
-    doc.text('TALLYHUB', pageW / 2, pageH / 2, { align: 'center', angle: 45 });
-    doc.restoreGraphicsState();
+       if (logo) {
+      drawLogoWatermark(doc, logo, pageW, pageH, 0.09);
+    } else {
+      doc.saveGraphicsState();
+      doc.setGState(new doc.GState({opacity: 0.15}));
+      doc.setFontSize(80); doc.setFont('helvetica', 'bold'); doc.setTextColor(...GREEN);
+      doc.text('TALLYHUB', pageW / 2, pageH / 2, { align: 'center', angle: 45 });
+      doc.restoreGraphicsState();
+    }
 
     // --- PAGE 2: SUMMARY (Portrait) ---
     doc.addPage('a4', 'portrait'); 
@@ -9313,21 +9423,19 @@ async function generateReplacementLogPDF() {
       const currentPageH = doc.internal.pageSize.getHeight();
 
       // Watermark
-      doc.saveGraphicsState();
-      doc.setGState(new doc.GState({opacity: 0.05}));
-      doc.setFontSize(60); doc.setFont('helvetica', 'bold'); doc.setTextColor(...GREEN);
-      doc.text('TALLYHUB', currentPageW / 2, currentPageH / 2, { align: 'center', angle: 45 });
-      doc.restoreGraphicsState();
+        // Watermark
+      drawLogoWatermark(doc, logo, currentPageW, currentPageH, 0.05);
 
       // Header (Skip Page 1 to keep cover clean)
       if (i > 1) {
         doc.setDrawColor(230, 230, 230); doc.setLineWidth(0.2);
         doc.line(marginL, 12, currentPageW - marginR, 12);
+        var hdrX = marginL;
+        if (logo) hdrX = drawLogoInline(doc, logo, marginL, 4.2, 6.5) + 3;
         doc.setFontSize(8); doc.setTextColor(150, 150, 150); doc.setFont('helvetica', 'normal');
-        doc.text('TallyHub Form Replacement Log', marginL, 9);
+        doc.text('TallyHub Form Replacement Log', hdrX, 9);
         doc.text(scopeText, currentPageW - marginR, 9, { align: 'right' });
       }
-
       // Footer
       doc.line(marginL, currentPageH - 12, currentPageW - marginR, currentPageH - 12);
       doc.text('Generated: ' + timestamp, marginL, currentPageH - 7);
@@ -9677,6 +9785,7 @@ function updateTurnoutCentres() {
 }
 
 async function generateTurnoutAuditPDF() {
+  const logo = await loadTallyHubLogo();
   const centreId = document.getElementById('turnoutCentre').value;
   const btn = document.getElementById('turnoutGoBtn');
 
@@ -9730,10 +9839,16 @@ async function generateTurnoutAuditPDF() {
     doc.setFillColor(...GREEN_SOFT); doc.rect(0, 0, pageW, pageH, 'F');
     doc.setFillColor(...GREEN); doc.rect(0, 0, pageW, 12, 'F');
     
-    doc.setFontSize(32); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
-    doc.text('TallyHub', pageW / 2, 45, { align: 'center' });
-    doc.setFontSize(14); doc.setFont('helvetica', 'normal'); doc.setTextColor(...SLATE);
-    doc.text('Secure Election Tally System', pageW / 2, 53, { align: 'center' });
+      if (logo) {
+      drawLogoBadge(doc, logo, pageW / 2, 24, 27);
+      doc.setFontSize(12.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(...SLATE);
+      doc.text('Secure Election Tally System', pageW / 2, 66, { align: 'center' });
+    } else {
+      doc.setFontSize(32); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
+      doc.text('TallyHub', pageW / 2, 45, { align: 'center' });
+      doc.setFontSize(14); doc.setFont('helvetica', 'normal'); doc.setTextColor(...SLATE);
+      doc.text('Secure Election Tally System', pageW / 2, 53, { align: 'center' });
+    }
     
     doc.setFontSize(16); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK);
     doc.text('TURNOUT AUDIT REPORT', pageW / 2, 85, { align: 'center' });
@@ -9889,6 +10004,7 @@ async function generateTurnoutAuditPDF() {
     doc.setLineDashPattern([], 0);
     doc.setFontSize(8.5); doc.setTextColor(...SLATE); doc.setFont('helvetica', 'bold');
     doc.text('OFFICIAL PARTY STAMP', stampX + stampW / 2, stampY + 6, { align: 'center' });
+    if (logo) drawLogoInline(doc, logo, marginL, pageH - 23, 7);
 
     // --- HEADERS & FOOTERS ---
     const totalPages = doc.internal.getNumberOfPages();
@@ -9896,17 +10012,16 @@ async function generateTurnoutAuditPDF() {
       doc.setPage(i);
       
       // Watermark
-      doc.saveGraphicsState();
-      doc.setGState(new doc.GState({opacity: 0.05}));
-      doc.setFontSize(60); doc.setFont('helvetica', 'bold'); doc.setTextColor(...GREEN);
-      doc.text('TALLYHUB', pageW / 2, pageH / 2, { align: 'center', angle: 45 });
-      doc.restoreGraphicsState();
+         // Watermark
+      drawLogoWatermark(doc, logo, pageW, pageH, 0.05);
 
       // Header
       doc.setDrawColor(230, 230, 230); doc.setLineWidth(0.2);
       doc.line(marginL, 12, pageW - marginR, 12);
+      var hdrX = marginL;
+      if (logo) hdrX = drawLogoInline(doc, logo, marginL, 4.2, 6.5) + 3;
       doc.setFontSize(8); doc.setTextColor(150, 150, 150); doc.setFont('helvetica', 'normal');
-      doc.text('TallyHub Turnout Audit Report', marginL, 9);
+      doc.text('TallyHub Turnout Audit Report', hdrX, 9);
       doc.text(centreName, pageW - marginR, 9, { align: 'right' });
 
       // Footer
