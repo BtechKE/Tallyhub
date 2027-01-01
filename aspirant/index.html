@@ -1841,7 +1841,7 @@ async function loadOverview(silent) {
       votesByCounty, votesByConst, votesByWard, votesByCentre, votesByStream, 
       candMap: candMap
     };
-
+    lastRefreshAt = Date.now(); 
     renderTabs(); 
     renderHero(); 
     renderDrillGrid(); 
