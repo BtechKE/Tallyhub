@@ -1418,6 +1418,28 @@ button { cursor: pointer; }
     opacity: 0.055;
   }
 }
+    /* ================================================================
+   WATERMARK — push lower into the middle of the screen
+================================================================ */
+#screenPositions .sheet::before,
+#screenEntry .sheet::before,
+#screenReadonly .sheet::before {
+  top: 38vh !important;        /* was 150px — moves it into the middle */
+  width: 320px !important;
+  height: 320px !important;
+  opacity: 0.075 !important;   /* slightly clearer, still subtle */
+}
+
+@media (max-width: 640px) {
+  #screenPositions .sheet::before,
+  #screenEntry .sheet::before,
+  #screenReadonly .sheet::before {
+    top: 34vh !important;      /* was 110px */
+    width: 240px !important;
+    height: 240px !important;
+    opacity: 0.07 !important;
+  }
+}
   </style>
 </head>
 <body>
