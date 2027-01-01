@@ -1341,6 +1341,83 @@ button { cursor: pointer; }
 #uploadOptionsModal .modal {
   background: #EAEFEF !important;
 }
+
+    /* ================================================================
+   AGENT — TALLYHUB BRAND LOGO & WATERMARK
+================================================================ */
+
+/* 1. Replace the dark square logo-mark with a crisp white pill holding the real logo */
+.logo-mark {
+  width: auto !important;
+  height: 40px !important;
+  padding: 4px 10px !important;
+  background: #FFFFFF !important;
+  border-radius: 12px !important;
+  box-shadow:
+    0 2px 6px rgba(26, 26, 25, 0.12),
+    0 6px 16px -4px rgba(26, 26, 25, 0.18) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+.logo-mark img.th-agent-logo {
+  height: 30px !important;
+  width: auto !important;
+  display: block !important;
+  object-fit: contain !important;
+}
+
+/* On main page, the logo pill already says TallyHub — hide the duplicate text name */
+#screenStreams .brand-name {
+  display: none !important;
+}
+
+/* 2. TallyHub watermark inside the white sheet on Positions / Entry / Result screens */
+#screenPositions .sheet::before,
+#screenEntry .sheet::before,
+#screenReadonly .sheet::before {
+  content: '';
+  position: absolute;
+  top: 150px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 300px;
+  height: 300px;
+  max-width: 75vw;
+  max-height: 75vw;
+  background: url('https://mqafninsctppbkpwwmxx.supabase.co/storage/v1/object/public/branding/dark.png') center / contain no-repeat;
+  opacity: 0.06;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Keep cards & content above the watermark */
+#screenPositions .sheet-inner,
+#screenEntry .sheet-inner,
+#screenReadonly .sheet-inner {
+  position: relative;
+  z-index: 1;
+}
+
+/* Mobile sizing */
+@media (max-width: 640px) {
+  .logo-mark {
+    height: 36px !important;
+    padding: 3px 8px !important;
+  }
+  .logo-mark img.th-agent-logo {
+    height: 26px !important;
+  }
+  #screenPositions .sheet::before,
+  #screenEntry .sheet::before,
+  #screenReadonly .sheet::before {
+    top: 110px;
+    width: 220px;
+    height: 220px;
+    opacity: 0.055;
+  }
+}
   </style>
 </head>
 <body>
@@ -4225,6 +4302,24 @@ function setHeroLabels(state, data) {
 // Start
   
 init();
+</script>
+  <!-- ============================================================
+     TALLYHUB — REPLACE GENERIC HEADER LOGO WITH BRAND LOGO
+============================================================ -->
+<script>
+(function () {
+  var LOGO = 'https://mqafninsctppbkpwwmxx.supabase.co/storage/v1/object/public/branding/dark.png';
+
+  function swapLogos() {
+    document.querySelectorAll('.logo-mark').forEach(function (el) {
+      if (el.querySelector('img.th-agent-logo')) return;
+      el.innerHTML = '<img class="th-agent-logo" src="' + LOGO + '" alt="TallyHub">';
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', swapLogos);
+  window.addEventListener('load', swapLogos);
+})();
 </script>
 </body>
 </html>
