@@ -10311,7 +10311,236 @@ async function runExportForms() {
     btn.innerHTML = '<i class="fas fa-download"></i> Download ZIP';
   }
 }
+/* ================================================================
+   AGENT GROUPING HELPERS — derive constituency/ward from streams
+================================================================ */
+function agentConstituency(a) {
+  if (!a) return null;
+  if (a.role === 'gatekeeper' && a.centre_id) {
+    var ce = CENTRES.find(function (c) { return c.id === a.centre_id; });
+    if (!ce) return null;
+    var wd = WARDS.find(function (w) { return w.id === ce.ward_id; });
+    if (!wd) return null;
+    return CONSTITUENCIES.find(function (cn) { return cn.id === wd.constituency_id; }) || null;
+  }
+  if (a.assigned_streams && a.assigned_streams.length) {
+    var st = STREAMS.find(function (s) { return s.code === a.assigned_streams[0]; });
+    if (!st) return null;
+    var ce2 = CENTRES.find(function (c) { return c.id === st.centre_id; });
+    if (!ce2) return null;
+    var wd2 = WARDS.find(function (w) { return w.id === ce2.ward_id; });
+    if (!wd2) return null;
+    return CONSTITUENCIES.find(function (cn) { return cn.id === wd2.constituency_id; }) || null;
+  }
+  return null;
+}
 
+function agentWard(a) {
+  if (!a) return null;
+  if (a.role === 'gatekeeper' && a.centre_id) {
+    var ce = CENTRES.find(function (c) { return c.id === a.centre_id; });
+    if (!ce) return null;
+    return WARDS.find(function (w) { return w.id === ce.ward_id; }) || null;
+  }
+  if (a.assigned_streams && a.assigned_streams.length) {
+    var st = STREAMS.find(function (s) { return s.code === a.assigned_streams[0]; });
+    if (!st) return null;
+    var ce2 = CENTRES.find(function (c) { return c.id === st.centre_id; });
+    if (!ce2) return null;
+    return WARDS.find(function (w) { return w.id === ce2.ward_id; }) || null;
+  }
+  return null;
+}
+
+function renderAgentRow(a) {
+  var isGatekeeper = a.role === 'gatekeeper';
+  var devCount = (a.device_ids || []).length;
+  var maxDev = a.max_devices || 3;
+  var devBadge = '<span style="color:' + (devCount >= maxDev ? 'var(--danger)' : 'var(--blue)') + ';font-size:11px;font-weight:800;margin-left:6px;" title="Devices used"><i class="fas fa-mobile-alt"></i> ' + devCount + '/' + maxDev + '</span>';
+  var roleBadge = isGatekeeper
+    ? '<span style="background:var(--blue); color:#FFFFFF; font-size:9px; font-weight:800; padding:2px 7px; border-radius:8px; margin-left:6px; letter-spacing:0.4px;">GATEKEEPER</span>'
+    : '';
+  var posBadge = '';
+  if (!isGatekeeper && a.assigned_positions && a.assigned_positions.length) {
+    var display = a.assigned_positions.length <= 2
+      ? a.assigned_positions.join(' + ')
+      : a.assigned_positions.length + ' pos';
+    posBadge = '<span style="background:rgba(21,145,220,0.14); color:var(--blue); font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:8px; margin-left:6px; letter-spacing:0.3px;">' + esc(display) + '</span>';
+  }
+  var centreInfo = '';
+  if (isGatekeeper && a.centre_id) {
+    var centre = CENTRES.find(function (c) { return c.id === a.centre_id; });
+    centreInfo = '<span style="color:var(--blue); font-size:11.5px; font-weight:600; margin-left:6px;"><i class="fas fa-map-pin"></i> ' + esc(centre ? centre.name : a.centre_id) + '</span>';
+  } else if (!isGatekeeper) {
+    var streamCount = (a.assigned_streams || []).length;
+    centreInfo = '<span style="color:var(--text-faint); font-size:11.5px; margin-left:6px;"><i class="fas fa-stream"></i> ' + streamCount + ' stream' + (streamCount === 1 ? '' : 's') + '</span>';
+  }
+  return '<span class="item" style="justify-content:space-between;">' +
+    '<span style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;">' +
+      '<span class="item-code">' + esc(a.id) + '</span>' +
+      '<span class="item-name">' + esc(a.name) + roleBadge + posBadge + '</span>' +
+      '<span style="color:var(--text-faint);font-size:11.5px;white-space:nowrap;">· ' + esc(a.phone || '') + '</span>' +
+      centreInfo + devBadge +
+    '</span>' +
+    '<span class="item-actions">' +
+      '<button onclick="resetDevice(\'agent\',\'' + esc(a.id) + '\')" title="Reset Devices"><i class="fas fa-mobile-alt"></i></button>' +
+      '<button onclick="openResetPwModal(\'agent\',\'' + esc(a.id) + '\')" title="Reset Password"><i class="fas fa-key"></i></button>' +
+      '<button onclick="editAgent(\'' + esc(a.id) + '\')" title="Edit Agent"><i class="fas fa-pen"></i></button>' +
+      '<button class="danger" onclick="deleteAgent(\'' + esc(a.id) + '\')" title="Delete Agent"><i class="fas fa-trash"></i></button>' +
+    '</span>' +
+  '</span>';
+}
+
+function renderAgents() {
+  var el = document.getElementById('agentsList');
+  if (!AGENTS.length) { el.innerHTML = emptyHTML('No agents yet', 'Add agents.'); return; }
+
+  var grouped = {};
+  var unassigned = [];
+
+  AGENTS.forEach(function (a) {
+    var cn = agentConstituency(a);
+    var wd = agentWard(a);
+    if (!cn || !wd) { unassigned.push(a); return; }
+    if (!grouped[cn.id]) grouped[cn.id] = { name: cn.name, wards: {} };
+    if (!grouped[cn.id].wards[wd.id]) grouped[cn.id].wards[wd.id] = { name: wd.name, agents: [] };
+    grouped[cn.id].wards[wd.id].agents.push(a);
+  });
+
+  var html = '';
+
+  var constIds = Object.keys(grouped).sort(function (a, b) {
+    return grouped[a].name.localeCompare(grouped[b].name);
+  });
+
+  constIds.forEach(function (cid) {
+    var g = grouped[cid];
+    var total = 0;
+    Object.keys(g.wards).forEach(function (wid) { total += g.wards[wid].agents.length; });
+
+    html += '<div style="margin-bottom:20px; padding:16px; border:1.5px solid var(--border); border-radius:12px; background:var(--surface);">';
+    html += '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding-bottom:10px; border-bottom:1px dashed var(--border);">';
+    html += '<div style="font-size:15px; font-weight:800; color:var(--text);"><i class="fas fa-building" style="color:var(--primary-dark); margin-right:8px;"></i>' + toTitleCase(g.name) + ' Constituency</div>';
+    html += '<span style="font-size:11px; font-weight:700; color:var(--primary-dark); background:var(--primary-soft); padding:3px 10px; border-radius:20px;">' + total + ' agent' + (total === 1 ? '' : 's') + '</span>';
+    html += '</div>';
+
+    var wardIds = Object.keys(g.wards).sort(function (a, b) {
+      return g.wards[a].name.localeCompare(g.wards[b].name);
+    });
+
+    wardIds.forEach(function (wid) {
+      var w = g.wards[wid];
+      html += '<div style="margin-bottom:12px;">';
+      html += '<div style="font-size:11.5px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px;"><i class="fas fa-map-signs" style="margin-right:5px;"></i>' + toTitleCase(w.name) + ' Ward <span style="color:var(--text-faint); font-weight:600;">· ' + w.agents.length + '</span></div>';
+      html += '<div class="item-list" style="flex-direction:column; align-items:stretch;">';
+      w.agents.forEach(function (a) { html += renderAgentRow(a); });
+      html += '</div></div>';
+    });
+
+    html += '</div>';
+  });
+
+  if (unassigned.length) {
+    html += '<div style="margin-bottom:20px; padding:16px; border:1.5px solid var(--warning); border-radius:12px; background:rgba(184,134,11,0.04);">';
+    html += '<div style="font-size:13px; font-weight:800; color:var(--warning); margin-bottom:12px;"><i class="fas fa-exclamation-triangle"></i> Unassigned agents (' + unassigned.length + ') — no streams or centre set</div>';
+    html += '<div class="item-list" style="flex-direction:column; align-items:stretch;">';
+    unassigned.forEach(function (a) { html += renderAgentRow(a); });
+    html += '</div></div>';
+  }
+
+  el.innerHTML = html;
+}
+  /* ================================================================
+   ASPIRANT GROUPING — by position, then constituency/ward
+================================================================ */
+function renderAspirantRow(a) {
+  var devCount = (a.device_ids || []).length;
+  var maxDev = a.max_devices || 3;
+  var devBadge = '<span style="color:' + (devCount >= maxDev ? 'var(--danger)' : 'var(--blue)') + ';font-size:11px;font-weight:800;margin-left:6px;" title="Devices used"><i class="fas fa-mobile-alt"></i> ' + devCount + '/' + maxDev + '</span>';
+  var visBadge = '';
+  if (a.visible_positions && a.visible_positions.length) {
+    var display = a.visible_positions.length <= 2
+      ? a.visible_positions.join(' + ')
+      : a.visible_positions.length + ' pos';
+    visBadge = '<span style="background:rgba(165,207,131,0.2); color:var(--green-dark); font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:8px; margin-left:6px; letter-spacing:0.3px;" title="Visible positions"><i class="fas fa-eye" style="font-size:8px;"></i> ' + esc(display) + '</span>';
+  }
+  return '<span class="item" style="justify-content:space-between;">' +
+    '<span style="display:flex;align-items:center;gap:8px;flex:1;">' +
+      '<span class="item-code">' + esc(a.login_code) + '</span>' +
+      '<span class="item-name">' + esc(a.name) + visBadge + '</span>' +
+      '<span style="color:var(--text-faint);font-size:11.5px;">· ' + esc(a.position) + '</span>' +
+      devBadge +
+    '</span>' +
+    '<span class="item-actions">' +
+      '<button onclick="resetDevice(\'aspirant\',\'' + esc(a.id) + '\')" title="Reset Devices"><i class="fas fa-mobile-alt"></i></button>' +
+      '<button onclick="toggleAspirant(\'' + esc(a.id) + '\')" title="Toggle Active"><i class="fas fa-power-off"></i></button>' +
+      '<button onclick="openResetPwModal(\'aspirant\',\'' + esc(a.id) + '\')" title="Reset Password"><i class="fas fa-key"></i></button>' +
+      '<button onclick="editAspirant(\'' + esc(a.id) + '\')" title="Edit Aspirant"><i class="fas fa-pen"></i></button>' +
+      '<button class="danger" onclick="deleteAspirant(\'' + esc(a.id) + '\')" title="Delete Aspirant"><i class="fas fa-trash"></i></button>' +
+    '</span>' +
+  '</span>';
+}
+
+function renderAspirants() {
+  var el = document.getElementById('aspirantsList');
+  if (!ASPIRANTS.length) { el.innerHTML = emptyHTML('No aspirants yet', 'Add aspirants.'); return; }
+
+  var grouped = {};
+  POSITIONS.forEach(function (p) { grouped[p] = { count: 0, sub: {}, flat: [] }; });
+
+  ASPIRANTS.forEach(function (a) {
+    var pos = a.position || 'Unknown';
+    if (!grouped[pos]) grouped[pos] = { count: 0, sub: {}, flat: [] };
+    grouped[pos].count++;
+
+    if (pos === 'MP' && a.constituency_id) {
+      var cn = CONSTITUENCIES.find(function (c) { return c.id === a.constituency_id; });
+      var key = cn ? cn.name : 'Unknown Constituency';
+      if (!grouped[pos].sub[key]) grouped[pos].sub[key] = [];
+      grouped[pos].sub[key].push(a);
+    } else if (pos === 'MCA' && a.ward_id) {
+      var wd = WARDS.find(function (w) { return w.id === a.ward_id; });
+      var key2 = wd ? wd.name : 'Unknown Ward';
+      if (!grouped[pos].sub[key2]) grouped[pos].sub[key2] = [];
+      grouped[pos].sub[key2].push(a);
+    } else {
+      grouped[pos].flat.push(a);
+    }
+  });
+
+  var html = '';
+
+  POSITIONS.forEach(function (pos) {
+    var g = grouped[pos];
+    if (!g || g.count === 0) return;
+
+    html += '<div style="margin-bottom:20px; padding:16px; border:1.5px solid var(--border); border-radius:12px; background:var(--surface);">';
+    html += '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding-bottom:10px; border-bottom:1px dashed var(--border);">';
+    html += '<div style="font-size:15px; font-weight:800; color:var(--text);"><i class="fas ' + (POSITION_ICONS[pos] || 'fa-user-tie') + '" style="color:var(--primary-dark); margin-right:8px;"></i>' + esc(pos) + '</div>';
+    html += '<span style="font-size:11px; font-weight:700; color:var(--primary-dark); background:var(--primary-soft); padding:3px 10px; border-radius:20px;">' + g.count + ' aspirant' + (g.count === 1 ? '' : 's') + '</span>';
+    html += '</div>';
+
+    var subKeys = Object.keys(g.sub).sort();
+    subKeys.forEach(function (sk) {
+      var list = g.sub[sk];
+      html += '<div style="margin-bottom:12px;">';
+      html += '<div style="font-size:11.5px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px;"><i class="fas fa-map-signs" style="margin-right:5px;"></i>' + esc(sk) + ' <span style="color:var(--text-faint); font-weight:600;">· ' + list.length + '</span></div>';
+      html += '<div class="item-list" style="flex-direction:column; align-items:stretch;">';
+      list.forEach(function (a) { html += renderAspirantRow(a); });
+      html += '</div></div>';
+    });
+
+    if (g.flat.length) {
+      html += '<div class="item-list" style="flex-direction:column; align-items:stretch;">';
+      g.flat.forEach(function (a) { html += renderAspirantRow(a); });
+      html += '</div>';
+    }
+
+    html += '</div>';
+  });
+
+  el.innerHTML = html;
+}
 </script>
 </body>
 </html>
